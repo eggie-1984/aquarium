@@ -6,8 +6,8 @@
 <title>Aquarium beheer</title>
 <meta name="theme-color" content="#063447">
 <link rel="manifest" href="manifest-beheer.webmanifest">
-<link rel="icon" href="icons/goudvis-beheer-192.png">
-<link rel="apple-touch-icon" href="icons/goudvis-beheer-apple-touch-icon.png">
+<link rel="icon" href="icons/beheer-192.png">
+<link rel="apple-touch-icon" href="icons/beheer-apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Aq. beheer">
 <meta name="robots" content="noindex">
@@ -42,7 +42,7 @@
 <body>
 <header class="band top">
  <div class="wrap">
-  <div class="head" style="margin:0 0 14px"><div><h1 id="title">Aquarium beheer</h1><p class="sub" id="date"></p></div><div class="row" style="gap:8px;justify-content:flex-end"><button class="pill" id="btnRefresh" type="button" style="color:#fff;border:0;font:700 16px Nunito,sans-serif;cursor:pointer;min-height:40px" title="Gegevens opnieuw ophalen">⟳ Verversen</button><a class="pill" style="color:#fff;text-decoration:none" href="index.html">Naar de app</a></div></div>
+  <div class="head" style="margin:0 0 14px"><div><h1 id="title">Aquarium beheer</h1><p class="sub" id="date"></p></div><a class="pill" style="color:#fff;text-decoration:none" href="index.html">Naar de app</a></div>
   <div class="stats" id="stats"></div>
  </div>
 </header>
@@ -62,7 +62,6 @@
 
  <section id="s-overzicht">
   <h2>Vandaag</h2><div id="o-today"></div>
-  <div id="o-bew" hidden><div class="trow" style="margin-top:22px"><h2>Bewoners en laatste telling</h2><button class="btn ghost" id="btnBewB" type="button">Lijst aanpassen</button></div><div id="o-bew-in"></div></div>
   <h2 style="margin-top:22px">Afgelopen 14 dagen</h2>
   <div class="card scroll"><table class="cal" id="o-cal"></table><p class="hint" style="margin:8px 0 0"><span class="c ok ini">J</span> gedaan (letter van wie) &nbsp; <span class="c miss">✕</span> vergeten &nbsp; <span class="c open"></span> nog open &nbsp; <span class="c off">·</span> geen dag</p></div>
   <h2 style="margin-top:22px">Onderhoud</h2>
@@ -101,7 +100,12 @@
     <div><label for="st-r2">Tweede herinnering <span class="hint">(leeg = uit)</span></label><input id="st-r2" type="time"></div>
    </div>
    <p class="hint">De tweede herinnering gaat naar de kinderen én naar jou als er dan nog iets openstaat.</p>
-   <button class="btn" type="submit">Opslaan</button>
+   <h3 style="margin-top:18px">Standaard meldingstijd</h3>
+   <p class="hint">Geldt voor alle taken die geen eigen tijd hebben (bij Taken &gt; Aanpassen).</p>
+   <div class="grid"><div><label for="st-def">Standaardtijd</label><input id="st-def" type="time" required></div></div>
+   <label class="opt"><input type="checkbox" id="st-perday"><span>Andere tijd op sommige dagen<br><span class="hint">Bijvoorbeeld in het weekend 10:00. Leeg = de standaardtijd.</span></span></label>
+   <div id="st-times" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr))"></div>
+   <button class="btn" type="submit" style="margin-top:12px">Opslaan</button>
   </form>
   <div class="card"><h3>Meldingen voor jou</h3><p class="hint">Je krijgt een melding als onderhoud te laat is, als 's avonds nog niet alles gedaan is en als een waterwaarde niet goed is.</p>
    <div class="row"><button class="btn" id="btnPush">Meldingen aanzetten</button><button class="btn ghost" id="btnPushOff" hidden>Meldingen uitzetten</button><button class="btn ghost" id="btnInstall" hidden>Beheer-app installeren</button></div>
@@ -114,7 +118,7 @@
    <div class="row"><button class="btn ghost" id="btnTestMe">Test naar mij</button><button class="btn ghost" id="btnTestKids">Test naar de kinderen</button></div>
    <p class="hint" id="testTxt" style="font-size:15px"></p>
    <p class="hint" id="pushTxt"></p></div>
-  <div class="card"><div class="trow"><span><span id="who" class="hint"></span><br><span class="hint" id="app-versie"></span></span><button class="btn ghost" id="btnOut">Uitloggen</button></div></div>
+  <div class="card"><div class="trow"><span id="who" class="hint"></span><button class="btn ghost" id="btnOut">Uitloggen</button></div></div>
  </section>
 </div></main>
 
@@ -125,8 +129,6 @@
 <script src="js/config.js"></script>
 <script src="js/logic.js"></script>
 <script src="js/anim.js"></script>
-<script src="js/bewoners.js"></script>
 <script src="js/beheer.js"></script>
-<script src="update.js"></script>
 </body>
 </html>
