@@ -2,9 +2,27 @@
 {
 const $ = s => document.querySelector(s);
 const sb = AQ.client();
-const B = { settings: {}, tasks: [], comps: [], meas: [], bew: null, tel: [] };
+const B = { settings: {}, tasks: [], comps: [], meas: [] };
 
 const tt = t => String(t || "").slice(0, 5);
+// Meldingstijd van een taak op een bepaalde weekdag (0 = zondag): eigen tijd voor die dag, anders de standaardtijd
+// Volgorde: eigen tijd van de taak voor die dag > eigen standaardtijd van de taak > standaard uit Instellingen (per dag) > standaardtijd
+const stdOn = dow => tt((B.settings.remind_days || {})[String(dow)] || B.settings.remind_default || "17:00");
+const timeOn = (t, dow) => tt((t.day_times || {})[String(dow)] || t.remind_time) || stdOn(dow);
+const dayList = ds => ds.sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => AQ.DAYS[d]).join("/");
+const exceptions = (times, base) => {
+  const by = {};
+  for (const [d, v] of Object.entries(times || {})) if (v && tt(v) !== tt(base)) (by[tt(v)] ||= []).push(+d);
+  return Object.entries(by).map(([v, ds]) => dayList(ds) + " " + v).join(", ");
+};
+const stdSummary = () => { const b = tt(B.settings.remind_default || "17:00"), ex = exceptions(B.settings.remind_days, b); return b + (ex ? ` (${ex})` : ""); };
+const timeSummary = t => {
+  const base = tt(t.remind_time), ex = exceptions(t.day_times, base);
+  if (!base) return "standaard" + (ex ? `, eigen tijd: ${ex}` : "");
+  return base + (ex ? ` (${ex})` : "");
+};
+const dayGrid = (id, times) => [1, 2, 3, 4, 5, 6, 0].map(d => `<div><label for="${id}${d}">${AQ.DAYS_LONG[d]}</label><input id="${id}${d}" type="time" value="${tt((times || {})[d])}"></div>`).join("");
+const readGrid = (id, base) => { const o = {}; for (let d = 0; d < 7; d++) { const v = $("#" + id + d).value; if (v && v !== base) o[d] = v; } return o; };
 
 function toast(m) { const t = $("#toast"); t.textContent = m; t.style.display = "block"; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = "none", 2800); }
 // Knoppen met data-confirm vragen eerst "Zeker?"
@@ -48,12 +66,6 @@ async function load() {
   ]);
   if (ta.error) { toast("Laden mislukt: " + ta.error.message); return; }
   B.settings = st.data || {}; B.tasks = ta.data; B.comps = co.data || []; B.meas = me.data || [];
-  // Bewoners en tellingen (bestaan pas na supabase/bewoners.sql)
-  const [bw, tl] = await Promise.all([
-    sb.from("aq_bewoners").select("*").order("sort").order("id"),
-    sb.from("aq_tellingen").select("*").order("done_at", { ascending: false }).limit(10)
-  ]);
-  B.bew = bw.error ? null : bw.data || []; B.tel = tl.error ? [] : tl.data || [];
   render();
 }
 const lastDone = id => B.comps.find(c => c.task_id === id);
@@ -85,7 +97,7 @@ function render() {
 
   // Vandaag
   $("#o-today").innerHTML = now.length ? `<div class="card">${now.map(t => { const s = AQ.status(t, todayComps);
-    return `<div class="res"><span class="dot d-${s.done ? "ok" : s.left < 0 ? "bad" : "warn"}"></span><div style="flex:1"><b>${AQ.esc(t.title)}</b><div class="hint">${s.done ? "Gedaan om " + AQ.time(s.row.done_at) + (s.row.done_by_name ? " door " + AQ.esc(s.row.done_by_name) : "") : s.left < 0 ? `Nog open, ${-s.left} dag${s.left === -1 ? "" : "en"} te laat` : "Nog open · melding om " + tt(t.remind_time)}</div></div></div>`; }).join("")}</div>`
+    return `<div class="res"><span class="dot d-${s.done ? "ok" : s.left < 0 ? "bad" : "warn"}"></span><div style="flex:1"><b>${AQ.esc(t.title)}</b><div class="hint">${s.done ? "Gedaan om " + AQ.time(s.row.done_at) + (s.row.done_by_name ? " door " + AQ.esc(s.row.done_by_name) : "") : s.left < 0 ? `Nog open, ${-s.left} dag${s.left === -1 ? "" : "en"} te laat` : "Nog open · melding om " + timeOn(t, new Date().getDay())}</div></div></div>`; }).join("")}</div>`
     : `<div class="card empty">Vandaag staat er niets op de lijst.</div>`;
 
   // Kalender 14 dagen
@@ -110,31 +122,15 @@ function render() {
       ? (t.days.length === 7 ? "Elke dag" : t.days.length ? t.days.slice().sort().map(d => AQ.DAYS[d]).join(", ") : "Geen dagen gekozen")
       : `${AQ.every(t.every_days)[0].toUpperCase() + AQ.every(t.every_days).slice(1)} · volgende keer ${AQ.nice(AQ.eff(t))}${t.due_override ? " (eenmalig verschoven, ritme " + AQ.nice(t.due_date) + ")" : ""}`;
     return `<div class="card"><div class="trow"><h3>${AQ.esc(t.title)}<span class="tag">${t.kind}</span>${t.active ? "" : '<span class="tag">uit</span>'}</h3><button class="btn ghost" data-edit="${t.id}">Aanpassen</button></div>
-      <p class="hint" style="font-size:15px;margin:6px 0 4px">${AQ.esc(t.description)}</p><div style="font-weight:700;font-size:14px">${sum} · melding ${tt(t.remind_time) || "uit"}</div></div>`; }).join("");
+      <p class="hint" style="font-size:15px;margin:6px 0 4px">${AQ.esc(t.description)}</p><div style="font-weight:700;font-size:14px">${sum} · melding ${timeSummary(t)}</div></div>`; }).join("");
 
-  renderWater(); renderLog(); renderBew();
+  renderWater(); renderLog();
   $("#st-tank").value = B.settings.tank_name || ""; $("#st-l").value = B.settings.liters || 54; $("#st-r2").value = tt(B.settings.second_remind);
+  $("#st-def").value = tt(B.settings.remind_default || "17:00");
+  $("#st-times").innerHTML = dayGrid("st-t", B.settings.remind_days);
+  $("#st-perday").checked = Object.values(B.settings.remind_days || {}).some(Boolean);
+  $("#st-times").hidden = !$("#st-perday").checked;
 }
-
-function renderBew() {
-  $("#o-bew").hidden = B.bew === null;
-  if (B.bew === null) return;
-  const lijst = B.bew.filter(r => r.aantal > 0);
-  const L = B.tel[0];
-  const regel = r => { const k = r.geteld < r.verwacht ? "bad" : r.geteld > r.verwacht ? "warn" : "ok";
-    return `<div class="res"><span class="dot d-${k}"></span><div><b>${AQ.esc(r.naam)}: ${r.geteld} van ${r.verwacht}</b>${k === "bad" ? ` <span class="late">(${r.verwacht - r.geteld} niet gezien)</span>` : k === "warn" ? ` <span class="soon">(${r.geteld - r.verwacht} meer)</span>` : ""}</div></div>`; };
-  $("#o-bew-in").innerHTML = `<div class="card">
-    <p style="margin:0 0 10px">${lijst.length ? lijst.map(r => `<b>${r.aantal}</b> ${AQ.esc(r.naam)}`).join(" · ") : '<span class="hint" style="font-size:15px">Nog geen bewoners ingevuld.</span>'}</p>
-    ${L ? `<h3 style="margin:8px 0 6px">${L.alles_er ? "Iedereen gezien" : '<span class="late">Niet iedereen gezien</span>'} · ${AQ.nice(L.done_on)} ${AQ.time(L.done_at)}${L.done_by_name ? " door " + AQ.esc(L.done_by_name) : ""}</h3>${(L.resultaat || []).map(regel).join("")}
-      ${B.tel.length > 1 ? `<p class="hint" style="margin:10px 0 0">Eerder: ${B.tel.slice(1, 6).map(t => `${AQ.nice(t.done_on)} ${t.alles_er ? "✓" : "✕"}`).join(" · ")}</p>` : ""}`
-      : '<p class="hint" style="font-size:15px;margin:0">Er is nog niet geteld.</p>'}</div>`;
-}
-$("#btnBewB").addEventListener("click", async () => { if (await AQB.lijst(sb)) { toast("Lijst opgeslagen"); load(); } });
-$("#btnRefresh").addEventListener("click", async e => {
-  const b = e.currentTarget; b.disabled = true; b.textContent = "⟳ Bezig…";
-  await load(); if ($("#s-gezin").classList.contains("on")) await loadMembers();
-  b.disabled = false; b.textContent = "⟳ Verversen"; toast("Bijgewerkt");
-});
 
 function renderWater() {
   const asc = [...B.meas].reverse();
@@ -166,7 +162,7 @@ function renderLog() {
 let editing = null;
 function openEdit(t) {
   const isNew = !t;
-  t = t || { id: "", title: "", description: "", kind: "interval", days: [0, 1, 2, 3, 4, 5, 6], every_days: 7, due_date: AQ.today(), remind_time: "17:00:00", anim: "duim", active: true, sort: (B.tasks.at(-1)?.sort || 0) + 1 };
+  t = t || { id: "", title: "", description: "", kind: "interval", days: [0, 1, 2, 3, 4, 5, 6], every_days: 7, due_date: AQ.today(), remind_time: null, anim: "duim", active: true, sort: (B.tasks.at(-1)?.sort || 0) + 1 };
   editing = { t, isNew };
   $("#edit").innerHTML = `
    <h2>${isNew ? "Nieuwe taak" : "Taak aanpassen"}</h2>
@@ -174,9 +170,11 @@ function openEdit(t) {
    <label for="e-desc" style="margin-top:10px">Uitleg voor Jayden</label><textarea id="e-desc" rows="3" maxlength="300">${AQ.esc(t.description)}</textarea>
    <div class="grid" style="margin-top:10px">
     <div><label for="e-kind">Soort</label><select id="e-kind"><option value="dagelijks">Op vaste dagen</option><option value="interval">Elke zoveel dagen (onderhoud)</option></select></div>
-    <div><label for="e-time">Melding om</label><input id="e-time" type="time" value="${tt(t.remind_time)}"></div>
+    <div><label for="e-time">Melding om <span class="hint">(leeg = standaard)</span></label><input id="e-time" type="time" value="${tt(t.remind_time)}"></div>
     <div><label for="e-anim">Animatie <button type="button" class="btn ghost" id="e-play" style="min-height:28px;padding:2px 10px;margin-left:6px">Bekijk</button></label><select id="e-anim">${Object.entries(AQAnim.SCENES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}</select></div>
    </div>
+   <label class="opt"><input type="checkbox" id="e-perday" ${Object.values(t.day_times || {}).some(Boolean) ? "checked" : ""}><span>Eigen meldingstijd op sommige dagen<br><span class="hint">Alleen voor deze taak. Lege dagen volgen de tijd hierboven, of anders de standaard: ${AQ.esc(stdSummary())}.</span></span></label>
+   <div id="e-times" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr))">${dayGrid("e-t", t.day_times)}</div>
    <div id="e-dag" style="margin-top:12px"><label>Op welke dagen?</label><div class="days">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label><input type="checkbox" value="${d}" ${t.days.includes(d) ? "checked" : ""}>${AQ.DAYS_LONG[d]}</label>`).join("")}</div></div>
    <div id="e-int" style="margin-top:12px">
     <div class="grid"><div><label for="e-every">Elke … dagen</label><input id="e-every" type="number" min="1" max="365" value="${t.every_days || 7}"></div>
@@ -191,6 +189,7 @@ function openEdit(t) {
   editToggle(); $("#modal").classList.add("on"); $("#e-title").focus();
 }
 function editToggle() {
+  $("#e-times").hidden = !$("#e-perday").checked;
   const iv = $("#e-kind").value === "interval";
   $("#e-dag").hidden = iv; $("#e-int").hidden = !iv;
   if (!iv) return;
@@ -214,7 +213,8 @@ $("#edit").addEventListener("click", async e => {
 $("#edit").addEventListener("submit", async e => {
   e.preventDefault();
   const { t, isNew } = editing;
-  const row = { title: $("#e-title").value.trim(), description: $("#e-desc").value.trim(), kind: $("#e-kind").value, remind_time: $("#e-time").value || null, anim: $("#e-anim").value, active: $("#e-active").checked };
+  const row = { title: $("#e-title").value.trim(), description: $("#e-desc").value.trim(), kind: $("#e-kind").value, remind_time: $("#e-time").value || null, anim: $("#e-anim").value, active: $("#e-active").checked, day_times: {} };
+  if ($("#e-perday").checked) row.day_times = readGrid("e-t", row.remind_time);
   if (row.kind === "dagelijks") {
     row.days = [...document.querySelectorAll("#e-dag input:checked")].map(i => +i.value);
     row.every_days = null; row.due_date = null; row.due_override = null;
@@ -246,9 +246,10 @@ document.addEventListener("click", async e => {
 });
 
 // ---------- Instellingen ----------
+$("#st-perday").addEventListener("change", () => { $("#st-times").hidden = !$("#st-perday").checked; });
 $("#setForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const { error } = await sb.from("aq_settings").update({ tank_name: $("#st-tank").value.trim(), liters: +$("#st-l").value, second_remind: $("#st-r2").value || null, updated_at: new Date().toISOString() }).eq("id", 1);
+  const { error } = await sb.from("aq_settings").update({ tank_name: $("#st-tank").value.trim(), liters: +$("#st-l").value, second_remind: $("#st-r2").value || null, remind_default: $("#st-def").value || "17:00", remind_days: $("#st-perday").checked ? readGrid("st-t", $("#st-def").value) : {}, updated_at: new Date().toISOString() }).eq("id", 1);
   if (error) toast("Opslaan mislukt: " + error.message); else { toast("Instellingen opgeslagen"); load(); }
 });
 
