@@ -122,7 +122,7 @@ function render() {
       ? (t.days.length === 7 ? "Elke dag" : t.days.length ? t.days.slice().sort().map(d => AQ.DAYS[d]).join(", ") : "Geen dagen gekozen")
       : `${AQ.every(t.every_days)[0].toUpperCase() + AQ.every(t.every_days).slice(1)} · volgende keer ${AQ.nice(AQ.eff(t))}${t.due_override ? " (eenmalig verschoven, ritme " + AQ.nice(t.due_date) + ")" : ""}`;
     return `<div class="card"><div class="trow"><h3>${AQ.esc(t.title)}<span class="tag">${t.kind}</span>${t.active ? "" : '<span class="tag">uit</span>'}</h3><button class="btn ghost" data-edit="${t.id}">Aanpassen</button></div>
-      <p class="hint" style="font-size:15px;margin:6px 0 4px">${AQ.esc(t.description)}</p><div style="font-weight:700;font-size:14px">${sum} · melding ${timeSummary(t)}</div></div>`; }).join("");
+      <p class="hint" style="font-size:15px;margin:6px 0 4px">${AQ.esc(t.description)}</p><div style="font-weight:700;font-size:14px">${sum} · melding ${timeSummary(t)}${AQ.inputFor(t) ? ` · eerst ${AQ.inputFor(t) === "temp" ? "temperatuur" : "waterwaardes"} invullen` : ""}</div></div>`; }).join("");
 
   renderWater(); renderLog();
   $("#st-tank").value = B.settings.tank_name || ""; $("#st-l").value = B.settings.liters || 54; $("#st-r2").value = tt(B.settings.second_remind);
@@ -171,6 +171,7 @@ function openEdit(t) {
    <div class="grid" style="margin-top:10px">
     <div><label for="e-kind">Soort</label><select id="e-kind"><option value="dagelijks">Op vaste dagen</option><option value="interval">Elke zoveel dagen (onderhoud)</option></select></div>
     <div><label for="e-time">Melding om <span class="hint">(leeg = standaard)</span></label><input id="e-time" type="time" value="${tt(t.remind_time)}"></div>
+    <div><label for="e-input">Bij afvinken eerst invullen</label><select id="e-input"><option value="">Niets</option><option value="temp">Temperatuur</option><option value="water">Alle waterwaardes</option></select></div>
     <div><label for="e-anim">Animatie <button type="button" class="btn ghost" id="e-play" style="min-height:28px;padding:2px 10px;margin-left:6px">Bekijk</button></label><select id="e-anim">${Object.entries(AQAnim.SCENES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}</select></div>
    </div>
    <label class="opt"><input type="checkbox" id="e-perday" ${Object.values(t.day_times || {}).some(Boolean) ? "checked" : ""}><span>Eigen meldingstijd op sommige dagen<br><span class="hint">Alleen voor deze taak. Lege dagen volgen de tijd hierboven, of anders de standaard: ${AQ.esc(stdSummary())}.</span></span></label>
@@ -185,7 +186,7 @@ function openEdit(t) {
    </div>
    <label class="opt" style="margin-top:12px"><input type="checkbox" id="e-active" ${t.active ? "checked" : ""}><span>Actief (Jayden ziet deze taak)</span></label>
    <div class="row" style="margin-top:14px;justify-content:space-between"><div class="row"><button class="btn" type="submit">Opslaan</button><button class="btn ghost" type="button" id="e-cancel">Annuleren</button></div>${isNew ? "" : '<button class="btn ghost" type="button" id="e-del" style="color:var(--bad)">Verwijderen</button>'}</div>`;
-  $("#e-kind").value = t.kind; $("#e-anim").value = AQAnim.sceneFor(t);
+  $("#e-kind").value = t.kind; $("#e-anim").value = AQAnim.sceneFor(t); $("#e-input").value = AQ.inputFor(t);
   editToggle(); $("#modal").classList.add("on"); $("#e-title").focus();
 }
 function editToggle() {
@@ -213,7 +214,7 @@ $("#edit").addEventListener("click", async e => {
 $("#edit").addEventListener("submit", async e => {
   e.preventDefault();
   const { t, isNew } = editing;
-  const row = { title: $("#e-title").value.trim(), description: $("#e-desc").value.trim(), kind: $("#e-kind").value, remind_time: $("#e-time").value || null, anim: $("#e-anim").value, active: $("#e-active").checked, day_times: {} };
+  const row = { title: $("#e-title").value.trim(), description: $("#e-desc").value.trim(), kind: $("#e-kind").value, remind_time: $("#e-time").value || null, anim: $("#e-anim").value, input: $("#e-input").value, active: $("#e-active").checked, day_times: {} };
   if ($("#e-perday").checked) row.day_times = readGrid("e-t", row.remind_time);
   if (row.kind === "dagelijks") {
     row.days = [...document.querySelectorAll("#e-dag input:checked")].map(i => +i.value);

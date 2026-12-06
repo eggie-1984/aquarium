@@ -1,12 +1,33 @@
-// Service worker: app offline openen + pushmeldingen tonen
-const CACHE = "aquarium-v16";
+// Service worker: app offline openen, pushmeldingen tonen en updates laten goedkeuren (zie update.js)
+const VERSIE = "2.5";                      // gelijk houden met versie.json
+const CACHE = "aquarium-v" + VERSIE;
 const SHELL = ["./", "index.html", "beheer.html", "css/app.css", "js/config.js", "js/logic.js", "js/anim.js", "js/jayden.js", "js/beheer.js",
   "manifest.webmanifest", "manifest-beheer.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/badge-96.png"];
 
-self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+// Welke versie heeft de gebruiker goedgekeurd? Bewaard in de cache-opslag.
+const AKKOORD = "/__aquarium-akkoord";
+const leesAkkoord = () => caches.open("aquarium-meta").then(c => c.match(AKKOORD)).then(r => r ? r.text() : "").catch(() => "");
+const zetAkkoord = v => caches.open("aquarium-meta").then(c => c.put(AKKOORD, new Response(v))).catch(() => {});
+
+// Geen automatische skipWaiting: de nieuwe versie wacht tot er op "Bijwerken" is getikt
+self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {})); });
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil((async () => {
+    const ks = await caches.keys();
+    await Promise.all(ks.filter(k => k !== CACHE && k !== "aquarium-meta").map(k => caches.delete(k)));
+    if (!(await leesAkkoord())) await zetAkkoord(VERSIE);   // allereerste installatie: meteen goedgekeurd
+    await self.clients.claim();
+  })());
 });
+
+self.addEventListener("message", e => {
+  const d = e.data || {}, port = e.ports && e.ports[0];
+  const antwoord = v => { if (port) port.postMessage(v); };
+  if (d.type === "GET_VERSION") antwoord(VERSIE);
+  else if (d.type === "STATUS") e.waitUntil(leesAkkoord().then(a => antwoord({ versie: VERSIE, akkoord: a })));
+  else if (d.type === "BIJWERKEN") e.waitUntil(zetAkkoord(VERSIE).then(() => self.skipWaiting()).then(() => antwoord(true)));
+});
+
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;   // Supabase e.d. altijd live

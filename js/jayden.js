@@ -85,6 +85,36 @@ const MSG = (scene, kid, t) =>
   scene === "garnalen" ? { title: "De garnalen smullen!", sub: `Goed gedaan, ${kid}!` } :
   { title: "Duim omhoog!", sub: `${t.title}: klaar. Goed gedaan, ${kid}!` };
 
+// Eerst invullen: temperatuur of alle waterwaardes. Geeft de opgeslagen meting terug, of null als hij sluit.
+function vraagMeting(t, soort) {
+  return new Promise(klaar => {
+    const velden = soort === "temp" ? AQ.PARAMS.filter(p => p.k === "temp") : AQ.PARAMS;
+    const ov = document.createElement("div");
+    ov.className = "modal on"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+    ov.innerHTML = `<form class="card">
+      <h2 style="margin:0 0 6px">${AQ.esc(t.title)}</h2>
+      <p class="hint" style="font-size:15px;margin:0 0 12px">${soort === "temp" ? "Kijk op de thermometer en vul de temperatuur in." : "Doe de test en vul in wat je teststrip laat zien. Lege vakjes mag."}</p>
+      <div class="grid">${velden.map(p => `<div><label for="m-${p.k}">${p.n} <span class="hint">${p.u} · goed ${AQ.range(p)}</span></label><input id="m-${p.k}" type="text" inputmode="decimal" autocomplete="off" ${soort === "temp" ? "required" : ""}></div>`).join("")}</div>
+      ${soort === "water" ? `<label for="m-note" style="margin-top:10px">Notitie <span class="hint">(mag leeg)</span></label><input id="m-note" maxlength="300">` : ""}
+      <p class="late" id="m-err" style="font-weight:700;min-height:1em;margin:8px 0"></p>
+      <div class="row"><button class="btn" type="submit" style="flex:1">Opslaan en afvinken</button><button class="btn ghost" type="button" data-nee style="min-height:44px">Annuleren</button></div></form>`;
+    const sluit = v => { ov.remove(); klaar(v); };
+    ov.addEventListener("click", e => { if (e.target.closest("[data-nee]") || e.target === ov) sluit(null); });
+    ov.querySelector("form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const r = { measured_on: AQ.today(), note: (ov.querySelector("#m-note")?.value || "").trim() || null }; let any = false;
+      for (const p of velden) { const v = ov.querySelector("#m-" + p.k).value.replace(",", ".").trim(); if (v !== "") { if (isNaN(+v)) { ov.querySelector("#m-err").textContent = `${p.n}: vul een getal in.`; return; } r[p.k] = +v; any = true; } }
+      if (!any) { ov.querySelector("#m-err").textContent = "Vul minstens één waarde in."; return; }
+      const knop = ov.querySelector("button[type=submit]"); knop.disabled = true;
+      const { error } = await sb.from("aq_measurements").insert(r);
+      if (error) { knop.disabled = false; ov.querySelector("#m-err").textContent = "Opslaan lukte niet. Heb je internet?"; return; }
+      sluit(r);
+    });
+    document.body.appendChild(ov);
+    ov.querySelector("input").focus();
+  });
+}
+
 // Bevestigen voordat een afgevinkte taak weer open gezet wordt
 function vraagZeker(t, s) {
   return new Promise(klaar => {
@@ -127,7 +157,15 @@ document.addEventListener("click", async e => {
     if (!r.alles_er) msg = { title: "Goed gekeken!", sub: `Je telling is opgeslagen. Zeg het even tegen papa, ${myName()}.` };
     else msg = { title: "Iedereen is er!", sub: `Goed geteld, ${myName()}!` };
   }
-  const anim = AQAnim.play(scene, msg);
+  const soort = AQ.inputFor(t);
+  if (soort) {
+    const r = await vraagMeting(t, soort);
+    if (!r) { b.classList.remove("busy"); return; }        // gesloten zonder invullen: niet afvinken
+    const bad = AQ.PARAMS.some(p => r[p.k] != null && AQ.stat(p, r[p.k]) === "bad");
+    msg = soort === "temp" ? { title: "Temperatuur genoteerd!", sub: `${r.temp} °C. Lekker bezig, ${myName()}!` } : { title: "Meting opgeslagen!", sub: `Lekker bezig, ${myName()}!` };
+    if (bad) msg = { title: "Opgeslagen, maar let op!", sub: `Er is iets niet goed. Kijk bij Water wat je moet doen, ${myName()}.` };
+  }
+  const anim = AQAnim.play(soort === "temp" ? "temp" : soort === "water" ? "test" : scene, msg);
   const { error } = await sb.rpc("aq_complete", { p_task: t.id });
   if (error) { toast("Opslaan lukte niet. Heb je internet?"); b.classList.remove("busy"); return; }
   await load(); await anim;
@@ -145,8 +183,12 @@ $("#form").addEventListener("submit", async e => {
   $("#btnSave").disabled = false;
   if (error) { toast("Opslaan lukte niet: " + error.message); return; }
   for (const p of AQ.PARAMS) $("#f-" + p.k).value = ""; $("#f-note").value = "";
-  const test = S.tasks.find(t => t.id === "test");
-  if (test && r.measured_on === AQ.today() && !AQ.status(test, S.comps).done && AQ.status(test, S.comps).left <= 2) await sb.rpc("aq_complete", { p_task: "test" });
+  // Meting via het tabblad Water: taken die op invullen wachten meteen afvinken
+  if (r.measured_on === AQ.today()) for (const t of S.tasks) {
+    const soort = AQ.inputFor(t), st = AQ.status(t, S.comps);
+    if (!soort || st.done || (t.kind === "interval" ? st.left > 2 : !st.on)) continue;
+    if (soort === "temp" ? r.temp != null : AQ.PARAMS.some(p => p.k !== "temp" && r[p.k] != null)) await sb.rpc("aq_complete", { p_task: t.id });
+  }
   const bad = AQ.PARAMS.some(p => r[p.k] != null && AQ.stat(p, r[p.k]) === "bad");
   await load();
   if (bad) toast("Opgeslagen. Kijk even wat er moet gebeuren!");

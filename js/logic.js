@@ -83,5 +83,12 @@
       try { const a = new Audio("sounds/aquarium-melding.mp3"); a.volume = .8; a.play().catch(() => {}); } catch (x) {}
     }
   });
-  window.AQ = { today, addDays, diff, nice, time, esc, DAYS, DAYS_LONG, eff, every, status, dueText, PARAMS, stat, range, tip, client, registerSW, pushState, enablePush, isStandalone, isIOS };
+  // Moet er bij het afvinken eerst iets ingevuld worden? "temp" = temperatuur, "water" = alle waterwaardes
+  const inputFor = t => {
+    if (!t) return "";
+    if (t.input !== undefined && t.input !== null) return t.input;          // ingesteld in het beheer
+    if (t.id === "test") return "water";                                     // oude database zonder kolom
+    return /temp/i.test(t.title || "") ? "temp" : "";
+  };
+  window.AQ = { inputFor, today, addDays, diff, nice, time, esc, DAYS, DAYS_LONG, eff, every, status, dueText, PARAMS, stat, range, tip, client, registerSW, pushState, enablePush, isStandalone, isIOS };
 })();
