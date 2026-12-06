@@ -334,6 +334,19 @@ async function testPush(target, btn) {
 $("#btnTestMe").addEventListener("click", e => testPush("mij", e.target));
 $("#btnTestKids").addEventListener("click", e => testPush("kinderen", e.target));
 
+// ---------- Vernieuwen ----------
+$("#btnRefresh").addEventListener("click", async () => {
+  if ($("#nav").hidden) return location.reload();          // nog niet ingelogd: hele pagina opnieuw
+  const ic = $("#refIcon"), btn = $("#btnRefresh"); ic.classList.add("draait"); btn.disabled = true;
+  try {
+    await load();
+    if ((location.hash || "").slice(1) === "gezin") await loadMembers();
+    await pushUI();
+    toast("Bijgewerkt");
+  } catch (e) { toast("Vernieuwen lukte niet. Heb je internet?"); }
+  ic.classList.remove("draait"); btn.disabled = false;
+});
+
 function route() {
   if ($("#nav").hidden) return;
   const t = (location.hash || "#overzicht").slice(1), ok = ["overzicht", "taken", "water", "logboek", "gezin", "instellingen"].includes(t) ? t : "overzicht";
