@@ -1,5 +1,5 @@
 // Service worker: app offline openen, pushmeldingen tonen en updates laten goedkeuren (zie update.js)
-const VERSIE = "2.7";                      // gelijk houden met versie.json
+const VERSIE = "2.8";                      // gelijk houden met versie.json
 const CACHE = "aquarium-v" + VERSIE;
 const SHELL = ["./", "index.html", "beheer.html", "css/app.css", "js/config.js", "js/logic.js", "js/anim.js", "js/jayden.js", "js/beheer.js",
   "manifest.webmanifest", "manifest-beheer.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/badge-96.png"];
@@ -32,7 +32,10 @@ self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;   // Supabase e.d. altijd live
   // Eerst netwerk (zodat updates meteen binnenkomen), anders uit de cache
-  e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
+  // cache: "no-cache" = altijd bij de server navragen of het bestand veranderd is (anders kan de browser
+  // een nieuwe pagina met een oud script combineren)
+  let req = e.request; try { req = new Request(e.request, { cache: "no-cache" }); } catch (_) {}
+  e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
     .catch(() => caches.match(e.request, { ignoreSearch: true })));
 });
 
