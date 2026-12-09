@@ -380,6 +380,9 @@ function openParam(k) {
     <div id="p-colwrap" style="margin-top:8px"><span class="hint">Kleur per vakje (tik om te kiezen):</span><div class="cols" id="p-cols" style="margin-top:4px"></div></div>
     <label for="p-lo" style="margin-top:10px">Advies als het te laag is <span class="hint">(mag leeg)</span></label><input id="p-lo" maxlength="200" value="${AQ.esc(p.lo || "")}">
     <label for="p-hi" style="margin-top:10px">Advies als het te hoog is <span class="hint">(mag leeg)</span></label><input id="p-hi" maxlength="200" value="${AQ.esc(p.hi || "")}">
+    <label for="p-dlo" style="margin-top:10px">Stappenplan als het te laag is <span class="hint">(één stap per regel, leeg = standaard)</span></label><textarea id="p-dlo" rows="3" placeholder="${AQ.esc(((AQ.STAPPEN[p.k] || {}).lo || []).join("\n"))}">${AQ.esc((p.doe_lo || []).join("\n"))}</textarea>
+    <label for="p-dhi" style="margin-top:10px">Stappenplan als het te hoog is <span class="hint">(één stap per regel, leeg = standaard)</span></label><textarea id="p-dhi" rows="3" placeholder="${AQ.esc(((AQ.STAPPEN[p.k] || {}).hi || []).join("\n"))}">${AQ.esc((p.doe_hi || []).join("\n"))}</textarea>
+    <p class="hint">Bij stoffen die door verversen omlaag gaan (zoals nitraat) rekent de app er zelf bij uit hoeveel water er ververst moet worden.</p>
     <p class="late" id="p-err" style="font-weight:700;min-height:1em"></p>
     <div class="row" style="justify-content:space-between"><div class="row"><button class="btn" type="submit">Opslaan</button><button class="btn ghost" type="button" data-pclose>Annuleren</button></div>
     ${isNew ? "" : p.eigen ? '<button class="btn ghost" type="button" id="p-del" style="color:var(--bad)">Verwijderen</button>' : std ? '<button class="btn ghost" type="button" id="p-std">Standaard terugzetten</button>' : ""}</div>`;
@@ -414,6 +417,8 @@ $("#pedit").addEventListener("submit", async e => {
   if (m === "strip" && steps.length < 2) return err("Vul minstens twee waardes voor de vakjes in, of kies 'Alleen een getal typen'.");
   const c = [...document.querySelectorAll("#p-cols input")].map(i => i.value);
   const p = { ...pEdit.p, n, l: n, u: $("#p-u").value.trim(), g, o, m, lo: $("#p-lo").value.trim() || undefined, hi: $("#p-hi").value.trim() || undefined };
+  const regels = id => $(id).value.split("\n").map(x => x.trim()).filter(Boolean);
+  p.doe_lo = regels("#p-dlo"); p.doe_hi = regels("#p-dhi"); if (!p.doe_lo.length) delete p.doe_lo; if (!p.doe_hi.length) delete p.doe_hi;
   if (steps.length) { p.steps = steps; p.c = c.length === steps.length ? c : AQ.kleuren(steps.length); } else { delete p.steps; delete p.c; }
   let defs = AQ.PARAMS.map(x => ({ ...x }));
   if (pEdit.isNew) {

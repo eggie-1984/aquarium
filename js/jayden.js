@@ -75,7 +75,7 @@ document.addEventListener("click", async e => {
 function renderWater() {
   const L = S.meas[0];
   if (!L) { $("#latest").innerHTML = ""; $("#hist").innerHTML = '<p class="empty">Nog geen metingen. Doe je eerste test en vul hem hierboven in.</p>'; return; }
-  const rows = AQ.shown(S.settings, [L]).filter(p => L[p.k] != null).map(p => { const v = +L[p.k]; return `<div class="res"><span class="dot d-${AQ.stat(p, v)}"></span><div><b>${p.n}: ${v} ${p.u}</b> <span class="hint">(goed: ${AQ.range(p)} ${p.u})</span><div class="hint" style="font-size:15px">${AQ.tip(p, v)}</div></div></div>`; }).join("");
+  const rows = AQ.shown(S.settings, [L]).filter(p => L[p.k] != null).map(p => { const v = +L[p.k]; return `<div class="res"><span class="dot d-${AQ.stat(p, v)}"></span><div><b>${p.n}: ${v} ${p.u}</b> <span class="hint">(goed: ${AQ.range(p)} ${p.u})</span><div class="hint" style="font-size:15px">${AQ.tip(p, v)}</div>${AQ.adviesHtml(p, v, S.settings.liters)}</div></div>`; }).join("");
   const bad = AQ.PARAMS.some(p => L[p.k] != null && AQ.stat(p, +L[p.k]) === "bad");
   $("#latest").innerHTML = `<div class="card"><h3>Laatste meting · ${AQ.nice(L.measured_on)}</h3>${bad ? '<p class="late" style="font-weight:700;margin:6px 0">Let op: er is iets niet goed. Doe vandaag wat er staat en vraag papa mee te kijken.</p>' : ""}${rows}${L.note ? `<p class="hint">Notitie: ${AQ.esc(L.note)}</p>` : ""}</div>`;
   $("#hist").innerHTML = `<table><thead><tr><th>Datum</th>${AQ.shown(S.settings, S.meas).map(p => `<th>${p.n}</th>`).join("")}</tr></thead><tbody>${S.meas.map(r => `<tr><td>${AQ.nice(r.measured_on)}</td>${AQ.shown(S.settings, S.meas).map(p => r[p.k] == null ? "<td>–</td>" : `<td class="c-${AQ.stat(p, +r[p.k])}">${+r[p.k]}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
@@ -161,18 +161,25 @@ document.addEventListener("click", async e => {
     else msg = { title: "Iedereen is er!", sub: `Goed geteld, ${myName()}!` };
   }
   const soort = AQ.inputFor(t);
+  let nietGoed = [];
   if (soort) {
     const r = await vraagMeting(t, soort);
     if (!r) { b.classList.remove("busy"); return; }        // gesloten zonder invullen: niet afvinken
-    const bad = AQ.PARAMS.some(p => r[p.k] != null && AQ.stat(p, r[p.k]) === "bad");
+    nietGoed = AQ.PARAMS.filter(p => r[p.k] != null && AQ.stat(p, r[p.k]) !== "ok");
     msg = soort === "temp" ? { title: "Temperatuur genoteerd!", sub: `${r.temp} °C. Lekker bezig, ${myName()}!` } : { title: "Meting opgeslagen!", sub: `Lekker bezig, ${myName()}!` };
-    if (bad) msg = { title: "Opgeslagen, maar let op!", sub: `Er is iets niet goed. Kijk bij Water wat je moet doen, ${myName()}.` };
+    if (nietGoed.length) msg = { title: "Opgeslagen, maar let op!", sub: `${nietGoed.map(p => p.n).join(", ")} is niet goed. Zo meteen zie je wat je moet doen, ${myName()}.` };
   }
   const anim = AQAnim.play(soort === "temp" ? "temp" : soort === "water" ? "test" : scene, msg);
   const { error } = await sb.rpc("aq_complete", { p_task: t.id });
   if (error) { toast("Opslaan lukte niet. Heb je internet?"); b.classList.remove("busy"); return; }
   await load(); await anim;
+  if (nietGoed.length) toonWater();                       // meteen het stappenplan laten zien
 });
+// Naar het tabblad Water en naar het stappenplan scrollen
+function toonWater() {
+  location.hash = "water";
+  setTimeout(() => document.querySelector("#latest .advies")?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
+}
 
 function renderFields() {
   const keep = {}; for (const i of document.querySelectorAll("#fields input")) keep[i.id] = i.value;   // ingevulde waardes niet kwijtraken
@@ -196,9 +203,9 @@ $("#form").addEventListener("submit", async e => {
     if (!soort || st.done || (t.kind === "interval" ? st.left > 2 : !st.on)) continue;
     if (soort === "temp" ? r.temp != null : AQ.PARAMS.some(p => p.k !== "temp" && r[p.k] != null)) await sb.rpc("aq_complete", { p_task: t.id });
   }
-  const bad = AQ.PARAMS.some(p => r[p.k] != null && AQ.stat(p, r[p.k]) === "bad");
+  const bad = AQ.PARAMS.some(p => r[p.k] != null && AQ.stat(p, r[p.k]) !== "ok");
   await load();
-  if (bad) toast("Opgeslagen. Kijk even wat er moet gebeuren!");
+  if (bad) { toast("Opgeslagen. Kijk even wat er moet gebeuren!"); toonWater(); }
   else {
     const onlyTemp = AQ.PARAMS.every(p => p.k === "temp" ? r.temp != null : r[p.k] == null);   // alleen temperatuur ingevuld
     AQAnim.play(onlyTemp ? "temp" : "test", { title: onlyTemp ? "Temperatuur genoteerd!" : "Meting opgeslagen!", sub: `Lekker bezig, ${myName()}!` });

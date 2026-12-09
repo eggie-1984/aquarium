@@ -116,6 +116,59 @@
   const range = p => p.g[1] === 0 ? "0" : `${p.g[0]}–${p.g[1]}`;
   const tip = (p, v) => { const s = stat(p, v); return s === "ok" ? "Prima!" : (v < p.g[0] ? p.lo : p.hi); };
 
+  // ---- Stappenplan: wat moet je doen om een waarde weer goed te krijgen? ----
+  // verdun = deze stof gaat omlaag door water te verversen (kraanwater + conditioner bevat er weinig van)
+  const VERDUN = ["no3", "no2", "nh3", "nh4", "po4", "cu", "fe"];
+  const STAPPEN = {
+    temp: { lo: ["Kijk of de verwarming aan staat en zet hem op 24 °C.", "Zet het aquarium niet bij een raam of deur waar het tocht.", "Laat het langzaam warmer worden: hooguit 1 graad per uur."],
+            hi: ["Zet de lamp een paar uur uit.", "Doe het deksel even open, of zet een ventilator over het water.", "Zorg dat er geen zon op het aquarium schijnt.", "Gebruik nooit ijsblokjes direct in het water."] },
+    ph:   { lo: ["Ververs vaker een klein beetje water (20%).", "Meet ook KH: als die laag is, zakt de pH sneller.", "Haal hout of turf eruit als je dat er net in hebt gedaan."],
+            hi: ["Haal kalkstenen of schelpen eruit, die maken het water basischer.", "Ververs een deel met osmose- of demiwater (vraag de dierenwinkel).", "Verander het langzaam: elke dag een klein beetje."] },
+    kh:   { lo: ["Ververs 20–30% met gewoon kraanwater (met conditioner): daar zit meestal genoeg KH in.", "Meet over 2 dagen opnieuw."],
+            hi: ["Ververs een deel met osmose- of demiwater in plaats van kraanwater.", "Meet over 2 dagen opnieuw."] },
+    gh:   { lo: ["Gebruik bij het verversen garnalenmineralen of GH-plus (vraag de dierenwinkel).", "Garnalen hebben dit nodig om goed te vervellen."],
+            hi: ["Ververs een deel met osmose- of demiwater in plaats van kraanwater.", "Haal kalkstenen of schelpen eruit."] },
+    cl2:  { hi: ["Doe meteen waterconditioner in het aquarium: de hoeveelheid voor het hele aquarium.", "Voer vandaag niet.", "Gebruik voortaan altijd conditioner bij nieuw water.", "Test morgen opnieuw: chloor moet 0 zijn."] },
+    no3:  { hi: ["Voer minder: alleen wat in 2 minuten op is, en houd de vastendag.", "Zuig bij het verversen de bodem af (voerresten en poep).", "Snelgroeiende planten eten nitraat op.", "Test over 2 dagen opnieuw."] },
+    no2:  { hi: ["Voer vandaag en morgen niet.", "Maak het filter nu NIET schoon: de goede bacteriën ruimen nitriet op.", "Haal dode dieren en voerresten eruit.", "Test elke dag tot nitriet weer 0 is."] },
+    nh3:  { hi: ["Voer 2 dagen niet.", "Haal dode dieren en voerresten eruit.", "Maak het filter nu NIET schoon.", "Test elke dag tot het weer 0 is."] },
+    nh4:  { hi: ["Voer minder of 1 dag niet.", "Haal voerresten en dode blaadjes eruit.", "Test over 2 dagen opnieuw."] },
+    po4:  { hi: ["Voer minder.", "Geef minder plantenvoeding.", "Zuig de bodem af bij het verversen."] },
+    cu:   { hi: ["Gebruik geen medicijnen of middelen met koper.", "Laat de kraan even doorlopen voor je water tapt (koperen leidingen).", "Test morgen opnieuw: garnalen kunnen hier echt slecht tegen."] },
+    fe:   { lo: ["Geef een beetje plantenvoeding met ijzer."], hi: ["Geef minder of even geen plantenvoeding."] },
+    co2:  { lo: ["Geen probleem voor de dieren: planten groeien alleen wat langzamer."], hi: ["Geef minder CO₂ of zet de CO₂ 's nachts uit.", "Laat het wateroppervlak meer bewegen."] },
+    o2:   { lo: ["Laat het wateroppervlak meer bewegen: filteruitstroom hoger of een luchtpompje.", "Het is ook vaak te warm: zie temperatuur."] }
+  };
+  const fmt = n => String(Math.round(n * 10) / 10).replace(".", ",");
+  // Verversplan: hoeveel keer 30% om van v naar het doel te komen
+  function verversPlan(p, v, liters) {
+    const L = Math.round((liters || 35) * 0.3), doel = p.g[1];
+    if (doel <= 0) return [`Ververs vandaag 30% (ongeveer ${L} liter) en morgen nog eens 30%.`];
+    const nodig = 1 - doel / v;                                        // fractie die eruit moet
+    if (nodig <= 0.3) { const pct = Math.max(20, Math.ceil(nodig * 100 / 5) * 5); return [`Ververs ${pct}% van het water (ongeveer ${Math.round((liters || 35) * pct / 100)} liter). Dan komt ${p.n.toLowerCase()} op ongeveer ${fmt(v * (1 - pct / 100))} ${p.u}.`]; }
+    const keer = Math.ceil(Math.log(doel / v) / Math.log(0.7));
+    return [`Ververs ${keer} keer 30% (ongeveer ${L} liter per keer), met 1 à 2 dagen ertussen. Nooit meer dan 30% tegelijk: daar schrikken de garnalen van.`,
+            `Dan gaat ${p.n.toLowerCase()} van ${fmt(v)} naar ongeveer ${fmt(v * Math.pow(0.7, keer))} ${p.u}.`];
+  }
+  const advies = (p, v, liters) => {
+    const s = stat(p, v); if (s === "ok") return null;
+    const kant = v < p.g[0] ? "lo" : "hi";
+    const eigen = kant === "lo" ? p.doe_lo : p.doe_hi;                 // zelf ingevuld in het beheer
+    const std = (STAPPEN[p.k] || {})[kant] || [];
+    const stappen = [...(kant === "hi" && VERDUN.includes(p.k) ? verversPlan(p, v, liters) : []), ...(Array.isArray(eigen) && eigen.length ? eigen : std)];
+    return { kant, ernst: s, stappen, titel: `${p.n} is te ${kant === "lo" ? "laag" : "hoog"}: ${fmt(v)} ${p.u} (goed: ${range(p)} ${p.u})` };
+  };
+  const adviesHtml = (p, v, liters) => {
+    const a = advies(p, v, liters); if (!a || !a.stappen.length) return "";
+    return `<div class="advies ${a.ernst}"><b>Zo krijg je ${p.n.toLowerCase()} weer goed:</b><ol>${a.stappen.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>`;
+  };
+  if (typeof document !== "undefined") {
+    const st2 = document.createElement("style");
+    st2.textContent = `.advies{margin:8px 0 2px;padding:10px 12px;border-radius:12px;background:rgba(201,129,0,.12);border-left:4px solid var(--warn,#c98100);font-size:15px}
+.advies.bad{background:rgba(217,58,43,.1);border-left-color:var(--bad,#d93a2b)}.advies ol{margin:6px 0 0;padding-left:20px}.advies li{margin:3px 0}`;
+    document.head.appendChild(st2);
+  }
+
   function client() {
     const c = window.AQ_CONFIG || {};
     if (!c.SUPABASE_URL || c.SUPABASE_URL.includes("JOUWPROJECT")) return null;
@@ -160,5 +213,5 @@
     if (t.id === "test") return "water";                                     // oude database zonder kolom
     return /temp/i.test(t.title || "") ? "temp" : "";
   };
-  window.AQ = { DEFAULTS, COLS, setDefs, flat, split, kleuren, field, measured, shown, label, inputFor, today, addDays, diff, nice, time, esc, DAYS, DAYS_LONG, eff, every, status, dueText, PARAMS, stat, range, tip, client, registerSW, pushState, enablePush, isStandalone, isIOS };
+  window.AQ = { advies, adviesHtml, STAPPEN, DEFAULTS, COLS, setDefs, flat, split, kleuren, field, measured, shown, label, inputFor, today, addDays, diff, nice, time, esc, DAYS, DAYS_LONG, eff, every, status, dueText, PARAMS, stat, range, tip, client, registerSW, pushState, enablePush, isStandalone, isIOS };
 })();
