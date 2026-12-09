@@ -19,7 +19,8 @@ async function load() {
   ]);
   if (ta.error) { toast("Geen verbinding. Probeer het zo nog eens."); return; }
   if (st.data) S.settings = st.data;
-  S.tasks = ta.data; S.comps = co.data || []; S.meas = me.data || [];
+  AQ.setDefs(S.settings);
+  S.tasks = ta.data; S.comps = co.data || []; S.meas = (me.data || []).map(AQ.flat);
   try { S.bew = await AQB.laad(sb); } catch (e) { S.bew = null; }   // null = tabel bestaat nog niet
   loaded = true; render();
 }
@@ -108,7 +109,7 @@ function vraagMeting(t, soort) {
       for (const p of velden) { const v = ov.querySelector("#m-" + p.k).value.replace(",", ".").trim(); if (v !== "") { if (isNaN(+v)) { ov.querySelector("#m-err").textContent = `${p.n}: vul een getal in.`; return; } r[p.k] = +v; any = true; } }
       if (!any) { ov.querySelector("#m-err").textContent = "Vul minstens één waarde in."; return; }
       const knop = ov.querySelector("button[type=submit]"); knop.disabled = true;
-      const { error } = await sb.from("aq_measurements").insert(r);
+      const { error } = await sb.from("aq_measurements").insert(AQ.split(r));
       if (error) { knop.disabled = false; ov.querySelector("#m-err").textContent = "Opslaan lukte niet. Heb je internet?"; return; }
       sluit(r);
     });
@@ -185,7 +186,7 @@ $("#form").addEventListener("submit", async e => {
   for (const p of AQ.PARAMS) { const el = $("#f-" + p.k); if (!el) continue; const v = el.value.replace(",", "."); if (v !== "" && !isNaN(+v)) { r[p.k] = +v; any = true; } }
   if (!any) { toast("Vul minstens één waarde in"); return; }
   $("#btnSave").disabled = true;
-  const { error } = await sb.from("aq_measurements").insert(r);
+  const { error } = await sb.from("aq_measurements").insert(AQ.split(r));
   $("#btnSave").disabled = false;
   if (error) { toast("Opslaan lukte niet: " + error.message); return; }
   for (const i of document.querySelectorAll("#fields input")) i.value = ""; $("#f-note").value = "";

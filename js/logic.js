@@ -49,14 +49,38 @@
       hi: "Te veel nitraat. Ververs wat meer of vaker en voer iets minder." },
     { k: "no2", n: "Nitriet", u: "mg/l", g: [0, 0], o: [0, 0], steps: [0, 1, 5, 10], c: ["#ffffff", "#f6e3ec", "#f0c6da", "#e39bbf"],
       hi: "Giftig! Ververs vandaag 30% water, voer minder en spoel het filter nu niet uit." },
-    { k: "nh3", n: "Ammoniak", u: "mg/l", g: [0, 0], o: [0, 0.25], hi: "Giftig! Ververs vandaag 30% water en voer 2 dagen niet. Morgen opnieuw testen." }
+    { k: "nh3", n: "Ammoniak", u: "mg/l", g: [0, 0], o: [0, 0.25], hi: "Giftig! Ververs vandaag 30% water en voer 2 dagen niet. Morgen opnieuw testen." },
+    // Waardes die druppeltests vaak meten (standaard uit; aanzetten bij Instellingen > Waterwaardes)
+    { k: "nh4", n: "Ammonium", l: "Ammonium (NH₄)", u: "mg/l", g: [0, 0.1], o: [0, 0.5], hi: "Te veel ammonium: dat kan giftig worden. Ververs 30% water en voer minder." },
+    { k: "po4", n: "Fosfaat", l: "Fosfaat (PO₄)", u: "mg/l", g: [0, 0.5], o: [0, 1.5], hi: "Veel fosfaat geeft algen. Voer minder en ververs wat vaker." },
+    { k: "fe", n: "IJzer", l: "IJzer (Fe)", u: "mg/l", g: [0.02, 0.2], o: [0, 0.5], lo: "Weinig ijzer: planten kunnen geel worden. Vraag naar plantenvoeding.", hi: "Te veel ijzer: minder plantenvoeding geven, garnalen kunnen hier slecht tegen." },
+    { k: "cu", n: "Koper", l: "Koper (Cu)", u: "mg/l", g: [0, 0], o: [0, 0.05], hi: "Koper is giftig voor garnalen! Ververs meteen 30% water en zoek waar het vandaan komt (medicijnen, koperen leidingen)." },
+    { k: "co2", n: "CO₂", u: "mg/l", g: [10, 30], o: [5, 40], lo: "Weinig CO₂: planten groeien langzamer. Geen probleem voor de dieren.", hi: "Te veel CO₂: dieren krijgen het benauwd. Minder CO₂ geven en de lucht beter laten bewegen." },
+    { k: "o2", n: "Zuurstof", l: "Zuurstof (O₂)", u: "mg/l", g: [6, 12], o: [4, 20], lo: "Te weinig zuurstof! Laat het wateroppervlak meer bewegen (filter hoger, luchtpompje)." }
   ];
+  const DEFAULTS = JSON.parse(JSON.stringify(PARAMS));          // zoals ingebouwd, om terug te zetten
+  // Deze waardes hebben een eigen kolom in de database; alle andere gaan in de kolom "extra"
+  const COLS = ["temp", "ph", "gh", "kh", "nh3", "no2", "no3", "cl2"];
+  // Instellingen uit het beheer toepassen: eigen namen, grenzen, vakjes en zelf toegevoegde waardes
+  const setDefs = settings => {
+    const eigen = settings && Array.isArray(settings.param_defs) && settings.param_defs.length ? settings.param_defs : null;
+    const lijst = (eigen || DEFAULTS).filter(p => p && p.k && Array.isArray(p.g) && Array.isArray(p.o));
+    PARAMS.length = 0; lijst.forEach(p => PARAMS.push(JSON.parse(JSON.stringify(p))));
+  };
+  // Meting uit de database → één plat object (extra-waardes erbij)
+  const flat = r => r && r.extra && typeof r.extra === "object" ? { ...r.extra, ...Object.fromEntries(Object.entries(r).filter(([, v]) => v != null)) } : r;
+  // Meting om op te slaan → vaste kolommen + extra
+  const split = r => { const out = { extra: {} }; for (const [k, v] of Object.entries(r)) { if (["measured_on", "note"].includes(k) || COLS.includes(k)) out[k] = v; else out.extra[k] = v; } return out; };
+  // Kleuren maken voor vakjes zonder eigen kleur: van wit naar de gekozen kleur
+  const mix = (a, b, t) => "#" + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t).toString(16).padStart(2, "0")).join("");
+  const kleuren = (n, basis = "#3fa9f5") => Array.from({ length: n }, (_, i) => mix("#ffffff", basis, n === 1 ? 1 : i / (n - 1)));
 
   // Invulvak voor een waarde: bij waardes van de teststrip tik je de kleur aan, anders typ je een getal.
   // Het (verborgen) invoerveld heeft altijd id prefix-k, zodat het uitlezen hetzelfde blijft.
   const field = (p, prefix, value = "", extra = "") => {
     const id = `${prefix}-${p.k}`, lab = `<label for="${id}">${p.l || p.n} <span class="hint">${p.u} · goed ${p.g[1] === 0 ? "0" : p.g[0] + "–" + p.g[1]}</span></label>`;
-    if (!p.steps) return `<div>${lab}<input id="${id}" type="text" inputmode="decimal" autocomplete="off" value="${value}" ${extra}></div>`;
+    if (!p.steps || !p.steps.length || p.m === "getal") return `<div>${lab}<input id="${id}" type="text" inputmode="decimal" autocomplete="off" value="${value}" ${extra}></div>`;
+    if (!p.c || p.c.length !== p.steps.length) p = { ...p, c: kleuren(p.steps.length, p.basis) };
     return `<div class="strip-wrap">${lab}<div class="strip" role="radiogroup" aria-label="${p.n}">${p.steps.map((v, i) =>
       `<button type="button" class="chip${String(v) === String(value) ? " on" : ""}" data-for="${id}" data-v="${v}" role="radio" aria-checked="${String(v) === String(value)}" style="--c:${p.c[i]}"><span></span>${v}</button>`).join("")}</div>
       <div class="typ"><span class="hint">of typ het getal:</span><input id="${id}" class="strip-in" type="text" inputmode="decimal" autocomplete="off" value="${value}" aria-label="${p.n} als getal"></div></div>`;
@@ -84,7 +108,7 @@
     });
   }
   // Welke waardes meten jullie? Ingesteld in het beheer (Instellingen > Waterwaardes); leeg = alles
-  const measured = settings => { const k = settings && settings.params; return Array.isArray(k) && k.length ? PARAMS.filter(p => k.includes(p.k)) : PARAMS; };
+  const measured = settings => { const k = settings && settings.params; return Array.isArray(k) && k.length ? PARAMS.filter(p => k.includes(p.k)) : PARAMS.filter(p => COLS.includes(p.k)); };
   // Voor tabellen: wat jullie meten plus alles wat al eens is ingevuld
   const shown = (settings, rows) => { const m = measured(settings); return PARAMS.filter(p => m.includes(p) || (rows || []).some(r => r[p.k] != null)); };
   const label = p => p.l || p.n;
@@ -136,5 +160,5 @@
     if (t.id === "test") return "water";                                     // oude database zonder kolom
     return /temp/i.test(t.title || "") ? "temp" : "";
   };
-  window.AQ = { field, measured, shown, label, inputFor, today, addDays, diff, nice, time, esc, DAYS, DAYS_LONG, eff, every, status, dueText, PARAMS, stat, range, tip, client, registerSW, pushState, enablePush, isStandalone, isIOS };
+  window.AQ = { DEFAULTS, COLS, setDefs, flat, split, kleuren, field, measured, shown, label, inputFor, today, addDays, diff, nice, time, esc, DAYS, DAYS_LONG, eff, every, status, dueText, PARAMS, stat, range, tip, client, registerSW, pushState, enablePush, isStandalone, isIOS };
 })();

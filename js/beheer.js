@@ -65,7 +65,7 @@ async function load() {
     sb.from("aq_measurements").select("*").order("measured_on", { ascending: false }).order("id", { ascending: false }).limit(200)
   ]);
   if (ta.error) { toast("Laden mislukt: " + ta.error.message); return; }
-  B.settings = st.data || {}; B.tasks = ta.data; B.comps = co.data || []; B.meas = me.data || [];
+  B.settings = st.data || {}; AQ.setDefs(B.settings); B.tasks = ta.data; B.comps = co.data || []; B.meas = (me.data || []).map(AQ.flat);
   render();
 }
 const lastDone = id => B.comps.find(c => c.task_id === id);
@@ -128,7 +128,7 @@ function render() {
   $("#st-tank").value = B.settings.tank_name || ""; $("#st-l").value = B.settings.liters || 54; $("#st-r2").value = tt(B.settings.second_remind);
   $("#st-def").value = tt(B.settings.remind_default || "17:00");
   const aan = AQ.measured(B.settings);
-  $("#st-params").innerHTML = AQ.PARAMS.map(p => `<label><input type="checkbox" value="${p.k}" ${aan.includes(p) ? "checked" : ""}>${AQ.label(p)}</label>`).join("");
+  $("#st-params").innerHTML = AQ.PARAMS.map(p => `<div class="prow"><label><input type="checkbox" value="${p.k}" ${aan.includes(p) ? "checked" : ""}>${AQ.esc(AQ.label(p))}&nbsp;<span class="hint">${AQ.esc(p.u)} · goed ${AQ.range(p)}${p.steps && p.steps.length && p.m !== "getal" ? " · kleurvakjes" : ""}${p.eigen ? " · eigen" : ""}</span></label><button class="btn ghost" type="button" data-pedit="${p.k}">Aanpassen</button></div>`).join("");
   $("#st-times").innerHTML = dayGrid("st-t", B.settings.remind_days);
   $("#st-perday").checked = Object.values(B.settings.remind_days || {}).some(Boolean);
   $("#st-times").hidden = !$("#st-perday").checked;
@@ -335,6 +335,100 @@ async function testPush(target, btn) {
 }
 $("#btnTestMe").addEventListener("click", e => testPush("mij", e.target));
 $("#btnTestKids").addEventListener("click", e => testPush("kinderen", e.target));
+
+// ---------- Waterwaardes aanpassen ----------
+const num = v => { const x = String(v ?? "").replace(",", ".").trim(); return x === "" || isNaN(+x) ? null : +x; };
+let pEdit = null;
+async function saveDefs(defs, msg) {
+  const { error } = await sb.from("aq_settings").update({ param_defs: defs, updated_at: new Date().toISOString() }).eq("id", 1);
+  if (error) { toast("Opslaan lukte niet: " + error.message); return false; }
+  toast(msg); await load(); return true;
+}
+const mengKleur = (a, b, t) => "#" + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t).toString(16).padStart(2, "0")).join("");
+function stepColors(p, steps) {
+  const bekend = p.steps && p.c && p.steps.length === p.c.length ? p.steps.map((v, i) => [+v, p.c[i]]).sort((a, b) => a[0] - b[0]) : [];
+  const auto = AQ.kleuren(steps.length, p.basis);
+  return steps.map((v, i) => {
+    const zelf = bekend.find(([w]) => w === v); if (zelf) return zelf[1];
+    // Nieuw vakje: kleur tussen de buren in mengen, zodat hij in de reeks past
+    const voor = [...bekend].reverse().find(([w]) => w < v), na = bekend.find(([w]) => w > v);
+    if (voor && na) return mengKleur(voor[1], na[1], (v - voor[0]) / (na[0] - voor[0]));
+    return (voor || na) ? (voor || na)[1] : auto[i];
+  });
+}
+function drawColors() {
+  const steps = $("#p-steps").value.split(/[;\s]+|,(?=\s)|,(?!\d)/).map(num).filter(v => v != null);
+  const huidig = [...document.querySelectorAll("#p-cols input")].map(i => i.value);
+  const oudeSteps = (pEdit.lastSteps || []);
+  const c = steps.map((v, i) => { const j = oudeSteps.indexOf(v); return j >= 0 && huidig[j] ? huidig[j] : stepColors(pEdit.p, steps)[i]; });
+  pEdit.lastSteps = steps;
+  $("#p-cols").innerHTML = steps.map((v, i) => `<label><input type="color" value="${c[i]}">${v}</label>`).join("") || '<span class="hint">Vul eerst de waardes van de vakjes in.</span>';
+  $("#p-colwrap").hidden = $("#p-m").value === "getal";
+}
+function openParam(k) {
+  const isNew = !k, p = isNew ? { k: "", n: "", u: "mg/l", g: [0, 0], o: [0, 0], m: "getal", eigen: true } : AQ.PARAMS.find(x => x.k === k);
+  const std = AQ.DEFAULTS.find(x => x.k === p.k);
+  pEdit = { p, isNew, lastSteps: p.steps || [] };
+  $("#pedit").innerHTML = `<h2>${isNew ? "Waarde toevoegen" : "Waarde aanpassen"}</h2>
+    <div class="grid"><div><label for="p-n">Naam</label><input id="p-n" required maxlength="30" value="${AQ.esc(AQ.label(p))}"></div>
+    <div><label for="p-u">Eenheid</label><input id="p-u" maxlength="12" value="${AQ.esc(p.u)}" placeholder="bv. mg/l"></div></div>
+    <p class="hint" style="margin:10px 0 4px"><b>Goed</b> = groen. Buiten <b>rood</b> = echt niet goed: dan krijg jij een melding. Daartussen is oranje.</p>
+    <div class="grid"><div><label for="p-g0">Goed vanaf</label><input id="p-g0" inputmode="decimal" value="${p.g[0]}"></div><div><label for="p-g1">Goed tot en met</label><input id="p-g1" inputmode="decimal" value="${p.g[1]}"></div>
+    <div><label for="p-o0">Rood onder</label><input id="p-o0" inputmode="decimal" value="${p.o[0]}"></div><div><label for="p-o1">Rood boven</label><input id="p-o1" inputmode="decimal" value="${p.o[1]}"></div></div>
+    <label for="p-m" style="margin-top:10px">Invullen met</label><select id="p-m"><option value="strip">Kleurvakjes aantikken of getal typen (teststrip, kleurenkaart)</option><option value="getal">Alleen een getal typen (druppeltest, thermometer)</option></select>
+    <label for="p-steps" style="margin-top:10px">Waardes van de vakjes <span class="hint">(zoals op het potje of de kaart, gescheiden door ; of spaties)</span></label><input id="p-steps" value="${(p.steps || []).join("; ")}" placeholder="bv. 0; 0,5; 1; 3; 5; 10">
+    <div id="p-colwrap" style="margin-top:8px"><span class="hint">Kleur per vakje (tik om te kiezen):</span><div class="cols" id="p-cols" style="margin-top:4px"></div></div>
+    <label for="p-lo" style="margin-top:10px">Advies als het te laag is <span class="hint">(mag leeg)</span></label><input id="p-lo" maxlength="200" value="${AQ.esc(p.lo || "")}">
+    <label for="p-hi" style="margin-top:10px">Advies als het te hoog is <span class="hint">(mag leeg)</span></label><input id="p-hi" maxlength="200" value="${AQ.esc(p.hi || "")}">
+    <p class="late" id="p-err" style="font-weight:700;min-height:1em"></p>
+    <div class="row" style="justify-content:space-between"><div class="row"><button class="btn" type="submit">Opslaan</button><button class="btn ghost" type="button" data-pclose>Annuleren</button></div>
+    ${isNew ? "" : p.eigen ? '<button class="btn ghost" type="button" id="p-del" style="color:var(--bad)">Verwijderen</button>' : std ? '<button class="btn ghost" type="button" id="p-std">Standaard terugzetten</button>' : ""}</div>`;
+  $("#p-m").value = p.m === "getal" || (!isNew && !(p.steps && p.steps.length)) ? "getal" : "strip";
+  if (isNew) $("#p-m").value = "getal";
+  drawColors();
+  $("#pmodal").classList.add("on"); $("#p-n").focus();
+}
+$("#pedit").addEventListener("input", e => { if (e.target.id === "p-steps" || e.target.id === "p-m") drawColors(); });
+$("#pedit").addEventListener("change", e => { if (e.target.id === "p-m") drawColors(); });
+$("#pmodal").addEventListener("click", async e => {
+  if (e.target.id === "pmodal" || e.target.closest("[data-pclose]")) return $("#pmodal").classList.remove("on");
+  const k = pEdit && pEdit.p.k;
+  if (e.target.id === "p-del" && armed(e.target)) {
+    if (await saveDefs(AQ.PARAMS.filter(p => p.k !== k), "Waarde verwijderd")) $("#pmodal").classList.remove("on");
+  }
+  if (e.target.id === "p-std" && armed(e.target)) {
+    const std = AQ.DEFAULTS.find(x => x.k === k);
+    if (await saveDefs(AQ.PARAMS.map(p => p.k === k ? std : p), "Standaard teruggezet")) $("#pmodal").classList.remove("on");
+  }
+});
+$("#pedit").addEventListener("submit", async e => {
+  e.preventDefault();
+  const err = t => { $("#p-err").textContent = t; };
+  const n = $("#p-n").value.trim(), g = [num($("#p-g0").value), num($("#p-g1").value)], o = [num($("#p-o0").value), num($("#p-o1").value)];
+  if (!n) return err("Vul een naam in.");
+  if (g.includes(null) || o.includes(null)) return err("Vul bij de grenzen overal een getal in.");
+  if (g[0] > g[1]) return err("'Goed vanaf' moet kleiner zijn dan 'goed tot en met'.");
+  o[0] = Math.min(o[0], g[0]); o[1] = Math.max(o[1], g[1]);               // rood ligt altijd buiten groen
+  const m = $("#p-m").value;
+  const steps = $("#p-steps").value.split(/[;\s]+|,(?=\s)|,(?!\d)/).map(num).filter(v => v != null);
+  if (m === "strip" && steps.length < 2) return err("Vul minstens twee waardes voor de vakjes in, of kies 'Alleen een getal typen'.");
+  const c = [...document.querySelectorAll("#p-cols input")].map(i => i.value);
+  const p = { ...pEdit.p, n, l: n, u: $("#p-u").value.trim(), g, o, m, lo: $("#p-lo").value.trim() || undefined, hi: $("#p-hi").value.trim() || undefined };
+  if (steps.length) { p.steps = steps; p.c = c.length === steps.length ? c : AQ.kleuren(steps.length); } else { delete p.steps; delete p.c; }
+  let defs = AQ.PARAMS.map(x => ({ ...x }));
+  if (pEdit.isNew) {
+    let k = "x_" + n.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 20);
+    while (defs.some(x => x.k === k) || AQ.COLS.includes(k)) k += "2";
+    p.k = k; p.eigen = true; defs.push(p);
+  } else defs = defs.map(x => x.k === p.k ? p : x);
+  if (await saveDefs(defs, "Opgeslagen")) {
+    $("#pmodal").classList.remove("on");
+    if (pEdit.isNew) toast("Toegevoegd. Vink hem aan en klik op Opslaan om hem in de app te zetten.");
+  }
+});
+$("#btnParamNew").addEventListener("click", () => openParam(null));
+$("#btnParamReset").addEventListener("click", async e => { if (armed(e.target)) await saveDefs([], "Alles staat weer op standaard"); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-pedit]"); if (b) openParam(b.dataset.pedit); });
 
 // ---------- Vernieuwen ----------
 $("#btnRefresh").addEventListener("click", async () => {
