@@ -51,11 +51,15 @@
     balk.querySelector(".bijwerken").addEventListener("click", async () => {
       geklikt = true;
       balk.querySelector(".bijwerken").textContent = "Bezig…";
-      const w = balk._worker;
+      // Altijd de nieuwste wachtende versie nemen (de balk kan nog bij een oudere horen)
+      const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+      const w = (reg && reg.waiting) || balk._worker;
+      const actief = navigator.serviceWorker.controller;
       await vraag(w, { type: "BIJWERKEN" });
+      if (actief && actief !== w) vraag(actief, { type: "BIJWERKEN" });   // goedkeuring ook bij de actieve versie zetten
       // Was het de actieve versie, dan meteen herladen; anders wacht op de wissel (met vangnet)
-      if (w === navigator.serviceWorker.controller) { herladen = true; location.reload(); }
-      else setTimeout(() => { if (!herladen) { herladen = true; location.reload(); } }, 3000);
+      if (w === actief) { herladen = true; location.reload(); }
+      else setTimeout(() => { if (!herladen) { herladen = true; location.reload(); } }, 2500);
     });
     balk.querySelector(".later").addEventListener("click", () => { gewenst = null; balk.classList.remove("zichtbaar"); });
     requestAnimationFrame(() => requestAnimationFrame(() => balk.classList.add("zichtbaar")));
