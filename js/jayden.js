@@ -95,8 +95,8 @@ function vraagMeting(t, soort) {
     ov.className = "modal on"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
     ov.innerHTML = `<form class="card">
       <h2 style="margin:0 0 6px">${AQ.esc(t.title)}</h2>
-      <p class="hint" style="font-size:15px;margin:0 0 12px">${soort === "temp" ? "Kijk op de thermometer en vul de temperatuur in." : "Doe de test en vul in wat je teststrip laat zien. Lege vakjes mag."}</p>
-      <div class="grid">${velden.map(p => `<div><label for="m-${p.k}">${AQ.label(p)} <span class="hint">${p.u} · goed ${AQ.range(p)}</span></label><input id="m-${p.k}" type="text" inputmode="decimal" autocomplete="off" ${soort === "temp" ? "required" : ""}></div>`).join("")}</div>
+      <p class="hint" style="font-size:15px;margin:0 0 12px">${soort === "temp" ? "Kijk op de thermometer en vul de temperatuur in." : "Doe de test en tik bij elke rij de kleur aan die het meest lijkt op je teststrip, of typ het getal. Overslaan mag."}</p>
+      <div class="grid">${velden.map(p => AQ.field(p, "m", "", soort === "temp" ? "required" : "")).join("")}</div>
       ${soort === "water" ? `<label for="m-note" style="margin-top:10px">Notitie <span class="hint">(mag leeg)</span></label><input id="m-note" maxlength="300">` : ""}
       <p class="late" id="m-err" style="font-weight:700;min-height:1em;margin:8px 0"></p>
       <div class="row"><button class="btn" type="submit" style="flex:1">Opslaan en afvinken</button><button class="btn ghost" type="button" data-nee style="min-height:44px">Annuleren</button></div></form>`;
@@ -113,7 +113,7 @@ function vraagMeting(t, soort) {
       sluit(r);
     });
     document.body.appendChild(ov);
-    ov.querySelector("input").focus();
+    (soort === "temp" ? ov.querySelector("input") : ov.querySelector(".chip"))?.focus();   // geen toetsenbord bij kleuren
   });
 }
 
@@ -175,8 +175,7 @@ document.addEventListener("click", async e => {
 
 function renderFields() {
   const keep = {}; for (const i of document.querySelectorAll("#fields input")) keep[i.id] = i.value;   // ingevulde waardes niet kwijtraken
-  $("#fields").innerHTML = AQ.measured(S.settings).map(p => `<div><label for="f-${p.k}">${AQ.label(p)} <span class="hint">${p.u} · goed ${AQ.range(p)}</span></label><input id="f-${p.k}" type="text" inputmode="decimal" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*"></div>`).join("");
-  for (const [id, v] of Object.entries(keep)) { const i = document.getElementById(id); if (i) i.value = v; }
+  $("#fields").innerHTML = AQ.measured(S.settings).map(p => AQ.field(p, "f", keep["f-" + p.k] || "")).join("");
 }
 renderFields();
 $("#f-date").value = AQ.today(); $("#f-date").max = AQ.today(); $("#f-date").min = AQ.addDays(AQ.today(), -7);

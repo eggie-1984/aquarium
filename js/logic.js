@@ -33,15 +33,56 @@
     return { txt: `Over ${s.left} dagen · ${nice(s.due)}`, cls: "fine" };
   }
 
+  // Waardes en kleuren zoals op de teststrip (6-in-1). steps = de vakjes op het potje, c = hun kleur.
+  // g = goed (groen "OK" op het potje), o = daarbuiten is het echt niet goed (rood).
   const PARAMS = [
     { k: "temp", n: "Temperatuur", u: "°C", g: [22, 26], o: [20, 28], lo: "Te koud. Staat de verwarming aan en goed ingesteld?", hi: "Te warm. Lamp korter aan, deksel even open en geen zon op het aquarium." },
-    { k: "ph", n: "pH", u: "", g: [6.5, 7.8], o: [6, 8.2], lo: "Het water is erg zuur. Ververs wat vaker en vraag advies bij de dierenwinkel.", hi: "Het water is erg basisch. Meestal komt dat door het kraanwater; vraag advies als het zo blijft." },
-    { k: "gh", n: "GH", l: "GH (hardheid)", u: "°dH", g: [6, 12], o: [4, 15], lo: "Te zacht voor garnalen: ze vervellen dan slecht. Vraag naar GH-plus of garnalenmineralen.", hi: "Hard water. Meestal geen probleem, wel in de gaten houden." },
-    { k: "kh", n: "KH", l: "KH (carbonaat)", u: "°dH", g: [3, 8], o: [1, 12], lo: "Lage KH: de pH kan ineens schommelen. Niet te veel water tegelijk verversen.", hi: "Hoge KH. Meestal geen probleem voor deze dieren." },
-    { k: "nh3", n: "Ammoniak", u: "mg/l", g: [0, 0], o: [0, 0.25], hi: "Giftig! Ververs vandaag 30% water en voer 2 dagen niet. Morgen opnieuw testen." },
-    { k: "no2", n: "Nitriet", u: "mg/l", g: [0, 0], o: [0, 0.1], hi: "Giftig! Ververs vandaag 30% water, voer minder en spoel het filter nu niet uit." },
-    { k: "no3", n: "Nitraat", u: "mg/l", g: [0, 20], o: [0, 40], hi: "Te veel nitraat. Ververs wat meer of vaker en voer iets minder." }
+    { k: "ph", n: "pH", u: "", g: [7.2, 7.8], o: [6.5, 8.2], steps: [6.2, 6.8, 7.2, 7.6, 7.8, 8.4], c: ["#f0a540", "#f39a55", "#f5904a", "#f47d45", "#ef5f3c", "#e23b3b"],
+      lo: "Het water is wat zuur. Ververs wat vaker en vraag advies bij de dierenwinkel als het zo blijft.", hi: "Het water is erg basisch. Meestal komt dat door het kraanwater; vraag advies als het zo blijft." },
+    { k: "kh", n: "KH", l: "KH (carbonaat)", u: "mg/l", g: [40, 120], o: [20, 180], steps: [0, 40, 80, 120, 180, 300], c: ["#e6d84a", "#c3c460", "#a9bb6a", "#8eae6c", "#4e9a74", "#1f7f7a"],
+      lo: "Lage KH: de pH kan ineens schommelen. Niet te veel water tegelijk verversen.", hi: "Hoge KH. Meestal geen probleem, wel in de gaten houden." },
+    { k: "gh", n: "GH", l: "GH (hardheid)", u: "mg/l", g: [50, 250], o: [25, 500], steps: [0, 50, 100, 250, 500, 1000], c: ["#3e5a9a", "#3d5fae", "#4a55a8", "#6a4aa0", "#6c3d98", "#7a3a8f"],
+      lo: "Te zacht voor garnalen: ze vervellen dan slecht. Vraag naar GH-plus of garnalenmineralen.", hi: "Erg hard water. Vraag advies bij de dierenwinkel als het zo blijft." },
+    { k: "cl2", n: "Chloor", l: "Chloor (vrij)", u: "mg/l", g: [0, 0], o: [0, 0], steps: [0, 0.5, 1, 3, 5, 10], c: ["#ffffff", "#dff1ee", "#cdeceb", "#a8dde0", "#7cc9db", "#4aaed3"],
+      hi: "Er zit chloor in het water, dat is giftig! Gebruik bij nieuw water altijd waterconditioner. Ververs nu een kwart met water mét conditioner." },
+    { k: "no3", n: "Nitraat", u: "mg/l", g: [0, 25], o: [0, 50], steps: [0, 10, 25, 50, 100, 250], c: ["#ffffff", "#f3e4ea", "#f0cfdc", "#e9aecb", "#e48fb6", "#dc6a9d"],
+      hi: "Te veel nitraat. Ververs wat meer of vaker en voer iets minder." },
+    { k: "no2", n: "Nitriet", u: "mg/l", g: [0, 0], o: [0, 0], steps: [0, 1, 5, 10], c: ["#ffffff", "#f6e3ec", "#f0c6da", "#e39bbf"],
+      hi: "Giftig! Ververs vandaag 30% water, voer minder en spoel het filter nu niet uit." },
+    { k: "nh3", n: "Ammoniak", u: "mg/l", g: [0, 0], o: [0, 0.25], hi: "Giftig! Ververs vandaag 30% water en voer 2 dagen niet. Morgen opnieuw testen." }
   ];
+
+  // Invulvak voor een waarde: bij waardes van de teststrip tik je de kleur aan, anders typ je een getal.
+  // Het (verborgen) invoerveld heeft altijd id prefix-k, zodat het uitlezen hetzelfde blijft.
+  const field = (p, prefix, value = "", extra = "") => {
+    const id = `${prefix}-${p.k}`, lab = `<label for="${id}">${p.l || p.n} <span class="hint">${p.u} · goed ${p.g[1] === 0 ? "0" : p.g[0] + "–" + p.g[1]}</span></label>`;
+    if (!p.steps) return `<div>${lab}<input id="${id}" type="text" inputmode="decimal" autocomplete="off" value="${value}" ${extra}></div>`;
+    return `<div class="strip-wrap">${lab}<div class="strip" role="radiogroup" aria-label="${p.n}">${p.steps.map((v, i) =>
+      `<button type="button" class="chip${String(v) === String(value) ? " on" : ""}" data-for="${id}" data-v="${v}" role="radio" aria-checked="${String(v) === String(value)}" style="--c:${p.c[i]}"><span></span>${v}</button>`).join("")}</div>
+      <div class="typ"><span class="hint">of typ het getal:</span><input id="${id}" class="strip-in" type="text" inputmode="decimal" autocomplete="off" value="${value}" aria-label="${p.n} als getal"></div></div>`;
+  };
+  if (typeof document !== "undefined") {
+    const st = document.createElement("style");
+    st.textContent = `.strip-wrap{grid-column:1/-1}.strip{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.chip{flex:1 1 0;min-width:44px;max-width:72px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 2px 5px;border:2px solid transparent;border-radius:10px;background:transparent;color:inherit;font:600 13px Nunito,sans-serif;cursor:pointer}
+.chip span{display:block;width:100%;height:30px;border-radius:6px;background:var(--c);border:1px solid rgba(0,0,0,.18)}
+.chip.on{border-color:var(--coral,#ff6b4a);background:rgba(255,107,74,.12)}
+.typ{display:flex;align-items:center;gap:8px;margin-top:6px}.typ input{width:110px;min-height:38px;padding:6px 10px}`;
+    document.head.appendChild(st);
+    document.addEventListener("click", e => {
+      const b = e.target.closest(".chip[data-for]"); if (!b) return;
+      const inp = document.getElementById(b.dataset.for); if (!inp) return;
+      const zelfde = inp.value === b.dataset.v;                       // nog eens tikken = leegmaken
+      inp.value = zelfde ? "" : b.dataset.v;
+      b.parentElement.querySelectorAll(".chip").forEach(x => { const on = !zelfde && x === b; x.classList.toggle("on", on); x.setAttribute("aria-checked", on); });
+    });
+    // Getal getypt? Dan het vakje met precies die waarde oplichten
+    document.addEventListener("input", e => {
+      const inp = e.target.closest(".strip-in"); if (!inp) return;
+      const v = inp.value.replace(",", ".").trim();
+      inp.closest(".strip-wrap").querySelectorAll(".chip").forEach(x => { const on = v !== "" && +x.dataset.v === +v; x.classList.toggle("on", on); x.setAttribute("aria-checked", on); });
+    });
+  }
   // Welke waardes meten jullie? Ingesteld in het beheer (Instellingen > Waterwaardes); leeg = alles
   const measured = settings => { const k = settings && settings.params; return Array.isArray(k) && k.length ? PARAMS.filter(p => k.includes(p.k)) : PARAMS; };
   // Voor tabellen: wat jullie meten plus alles wat al eens is ingevuld
@@ -95,5 +136,5 @@
     if (t.id === "test") return "water";                                     // oude database zonder kolom
     return /temp/i.test(t.title || "") ? "temp" : "";
   };
-  window.AQ = { measured, shown, label, inputFor, today, addDays, diff, nice, time, esc, DAYS, DAYS_LONG, eff, every, status, dueText, PARAMS, stat, range, tip, client, registerSW, pushState, enablePush, isStandalone, isIOS };
+  window.AQ = { field, measured, shown, label, inputFor, today, addDays, diff, nice, time, esc, DAYS, DAYS_LONG, eff, every, status, dueText, PARAMS, stat, range, tip, client, registerSW, pushState, enablePush, isStandalone, isIOS };
 })();
