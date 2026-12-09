@@ -1,11 +1,13 @@
-// Updatemelding: zolang er een nieuwere versie klaarstaat dan de goedgekeurde,
-// verschijnt bij elke keer openen een balk met "Bijwerken" en "Later".
+// Updatemelding. De nieuwe versie wordt meteen op de achtergrond actief (zie sw.js).
+// Zodra dat gebeurt, verschijnt een balk: "Nieuwe versie (x.y) staat klaar" met "Bijwerken" (= herladen).
+// Er is dus geen goedkeuring meer nodig die kan blijven hangen.
 (function () {
   "use strict";
   if (!("serviceWorker" in navigator)) return;
 
   const CHECK_ELK = 30 * 60 * 1000; // elk half uur kijken
-  let herladen = false, geklikt = false;
+  const hadController = !!navigator.serviceWorker.controller;   // eerste installatie: geen balk
+  let herladen = false;
 
   const css = `
     #update-balk{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:99999;
@@ -23,6 +25,7 @@
 
   function vraag(worker, bericht) {
     return new Promise(klaar => {
+      if (!worker) return klaar(null);
       const k = new MessageChannel(); let af = false;
       k.port1.onmessage = e => { af = true; klaar(e.data); };
       setTimeout(() => { if (!af) klaar(null); }, 3000);
@@ -30,58 +33,38 @@
     });
   }
 
-  let gewenst = null; // worker waarvoor de balk zichtbaar hoort te zijn
-  function toonBalk(worker) {
-    gewenst = worker;
+  let gewenst = false;
+  function toonBalk() {
+    if (herladen) return;
+    gewenst = true;
     let balk = document.getElementById("update-balk");
-    if (balk) { balk._worker = worker; balk.classList.add("zichtbaar"); return; }
+    if (balk) { balk.classList.add("zichtbaar"); return; }
     const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
     balk = document.createElement("div");
-    balk.id = "update-balk"; balk.setAttribute("role", "status"); balk._worker = worker;
-    balk.innerHTML = '<img class="vis" src="icons/goudvis-192.png" alt=""><div class="tekst"><div class="titel">Nieuwe versie beschikbaar</div><div class="nieuw"></div></div>' +
+    balk.id = "update-balk"; balk.setAttribute("role", "status");
+    balk.innerHTML = '<img class="vis" src="icons/goudvis-192.png" alt="" onerror="this.remove()"><div class="tekst"><div class="titel">Nieuwe versie staat klaar</div><div class="nieuw"></div></div>' +
       '<button class="later" type="button">Later</button><button class="bijwerken" type="button">Bijwerken</button>';
     document.body.appendChild(balk);
-
     fetch("versie.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(info => {
       if (!info) return;
-      if (info.versie) balk.querySelector(".titel").textContent = "Nieuwe versie beschikbaar (" + info.versie + ")";
+      if (info.versie) balk.querySelector(".titel").textContent = "Nieuwe versie staat klaar (" + info.versie + ")";
       if (info.nieuw) balk.querySelector(".nieuw").textContent = info.nieuw;
     }).catch(() => {});
-
-    balk.querySelector(".bijwerken").addEventListener("click", async () => {
-      geklikt = true;
-      balk.querySelector(".bijwerken").textContent = "Bezig…";
-      // Altijd de nieuwste wachtende versie nemen (de balk kan nog bij een oudere horen)
-      const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
-      const w = (reg && reg.waiting) || balk._worker;
-      const actief = navigator.serviceWorker.controller;
-      await vraag(w, { type: "BIJWERKEN" });
-      if (actief && actief !== w) vraag(actief, { type: "BIJWERKEN" });   // goedkeuring ook bij de actieve versie zetten
-      // Was het de actieve versie, dan meteen herladen; anders wacht op de wissel (met vangnet)
-      if (w === actief) { herladen = true; location.reload(); }
-      else setTimeout(() => { if (!herladen) { herladen = true; location.reload(); } }, 2500);
+    // De nieuwe versie is al actief: herladen is genoeg
+    balk.querySelector(".bijwerken").addEventListener("click", () => {
+      herladen = true; balk.querySelector(".bijwerken").textContent = "Bezig…"; location.reload();
     });
-    balk.querySelector(".later").addEventListener("click", () => { gewenst = null; balk.classList.remove("zichtbaar"); });
+    balk.querySelector(".later").addEventListener("click", () => { gewenst = false; balk.classList.remove("zichtbaar"); });
     requestAnimationFrame(() => requestAnimationFrame(() => balk.classList.add("zichtbaar")));
   }
 
-  function volg(worker) {
-    if (!worker) return;
-    const kijk = () => { if (worker.state === "installed" && navigator.serviceWorker.controller) toonBalk(worker); };
-    kijk(); worker.addEventListener("statechange", kijk);
-  }
+  // Een nieuwe versie heeft het overgenomen terwijl de app open was → balk tonen
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController) toonBalk(); toonVersie(); });
 
-  // Draait er al een nieuwere versie dan goedgekeurd (bijv. na app sluiten)? Dan ook de vraag tonen.
-  async function controleerActief() {
-    const c = navigator.serviceWorker.controller;
-    if (!c) return;
-    const s = await vraag(c, { type: "STATUS" });
-    if (s && s.akkoord && s.versie && s.akkoord !== s.versie) toonBalk(c);
+  // Hangt er nog een wachtende versie van vóór deze regeling? Die meteen actief maken.
+  function ontstop(reg) {
+    if (reg && reg.waiting) vraag(reg.waiting, { type: "BIJWERKEN" });
   }
-
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (!geklikt || herladen) return; herladen = true; location.reload();
-  });
 
   // Versienummer tonen in elk element met id="app-versie" of class="app-versie"
   let versie = "";
@@ -92,29 +75,27 @@
     });
   }
   async function toonVersie() {
-    const c = navigator.serviceWorker.controller;
-    if (!c) return;
-    const v = await vraag(c, { type: "GET_VERSION" });
+    const v = await vraag(navigator.serviceWorker.controller, { type: "GET_VERSION" });
     if (v) { versie = v; vulVersie(); }
   }
   // Tekent de pagina zichzelf opnieuw en is de balk daardoor weg? Dan terugzetten.
-  function bewaak() { if (gewenst && document.body && !document.getElementById("update-balk")) toonBalk(gewenst); }
+  function bewaak() { if (gewenst && document.body && !document.getElementById("update-balk")) toonBalk(); }
   new MutationObserver(() => { vulVersie(); bewaak(); }).observe(document.documentElement, { childList: true, subtree: true });
 
   // Zelf ook registreren (zelfde bestand, dus geen dubbele service worker)
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 
   navigator.serviceWorker.ready.then(reg => {
-    if (reg.waiting) volg(reg.waiting);
-    volg(reg.installing);
-    reg.addEventListener("updatefound", () => volg(reg.installing));
-    controleerActief();
+    ontstop(reg);
+    reg.addEventListener("updatefound", () => {
+      const w = reg.installing;
+      if (w) w.addEventListener("statechange", () => { if (w.state === "installed") ontstop(reg); });
+    });
     toonVersie();
     reg.update().catch(() => {});
     setInterval(() => reg.update().catch(() => {}), CHECK_ELK);
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") { reg.update().catch(() => {}); controleerActief(); }
+      if (document.visibilityState === "visible") { reg.update().catch(() => {}); ontstop(reg); }
     });
   });
-  navigator.serviceWorker.addEventListener("controllerchange", toonVersie);
 })();

@@ -1,5 +1,5 @@
-// Service worker: app offline openen, pushmeldingen tonen en updates laten goedkeuren (zie update.js)
-const VERSIE = "3.2";                      // gelijk houden met versie.json
+// Service worker: app offline openen, pushmeldingen tonen en updates (zie update.js)
+const VERSIE = "3.3";                      // gelijk houden met versie.json
 const CACHE = "aquarium-v" + VERSIE;
 const SHELL = ["./", "index.html", "beheer.html", "css/app.css", "js/config.js", "js/logic.js", "js/anim.js", "js/jayden.js", "js/beheer.js",
   "manifest.webmanifest", "manifest-beheer.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/badge-96.png"];
@@ -9,8 +9,8 @@ const AKKOORD = "/__aquarium-akkoord";
 const leesAkkoord = () => caches.open("aquarium-meta").then(c => c.match(AKKOORD)).then(r => r ? r.text() : "").catch(() => "");
 const zetAkkoord = v => caches.open("aquarium-meta").then(c => c.put(AKKOORD, new Response(v))).catch(() => {});
 
-// Geen automatische skipWaiting: de nieuwe versie wacht tot er op "Bijwerken" is getikt
-self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {})); });
+// Nieuwe versie wordt meteen actief (skipWaiting); update.js laat dan een balk "Bijwerken" (= herladen) zien
+self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
   e.waitUntil((async () => {
     const ks = await caches.keys();
@@ -24,7 +24,7 @@ self.addEventListener("message", e => {
   const d = e.data || {}, port = e.ports && e.ports[0];
   const antwoord = v => { if (port) port.postMessage(v); };
   if (d.type === "GET_VERSION") antwoord(VERSIE);
-  else if (d.type === "STATUS") e.waitUntil(leesAkkoord().then(a => antwoord({ versie: VERSIE, akkoord: a })));
+  else if (d.type === "STATUS") e.waitUntil(zetAkkoord(VERSIE).then(() => antwoord({ versie: VERSIE, akkoord: VERSIE })));   // oude update.js: nooit meer een balk door "niet goedgekeurd"
   else if (d.type === "BIJWERKEN") e.waitUntil(zetAkkoord(VERSIE).then(() => self.skipWaiting()).then(() => antwoord(true)));
 });
 
