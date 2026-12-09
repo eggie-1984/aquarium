@@ -36,12 +36,17 @@
   const PARAMS = [
     { k: "temp", n: "Temperatuur", u: "°C", g: [22, 26], o: [20, 28], lo: "Te koud. Staat de verwarming aan en goed ingesteld?", hi: "Te warm. Lamp korter aan, deksel even open en geen zon op het aquarium." },
     { k: "ph", n: "pH", u: "", g: [6.5, 7.8], o: [6, 8.2], lo: "Het water is erg zuur. Ververs wat vaker en vraag advies bij de dierenwinkel.", hi: "Het water is erg basisch. Meestal komt dat door het kraanwater; vraag advies als het zo blijft." },
-    { k: "gh", n: "GH", u: "°dH", g: [6, 12], o: [4, 15], lo: "Te zacht voor garnalen: ze vervellen dan slecht. Vraag naar GH-plus of garnalenmineralen.", hi: "Hard water. Meestal geen probleem, wel in de gaten houden." },
-    { k: "kh", n: "KH", u: "°dH", g: [3, 8], o: [1, 12], lo: "Lage KH: de pH kan ineens schommelen. Niet te veel water tegelijk verversen.", hi: "Hoge KH. Meestal geen probleem voor deze dieren." },
+    { k: "gh", n: "GH", l: "GH (hardheid)", u: "°dH", g: [6, 12], o: [4, 15], lo: "Te zacht voor garnalen: ze vervellen dan slecht. Vraag naar GH-plus of garnalenmineralen.", hi: "Hard water. Meestal geen probleem, wel in de gaten houden." },
+    { k: "kh", n: "KH", l: "KH (carbonaat)", u: "°dH", g: [3, 8], o: [1, 12], lo: "Lage KH: de pH kan ineens schommelen. Niet te veel water tegelijk verversen.", hi: "Hoge KH. Meestal geen probleem voor deze dieren." },
     { k: "nh3", n: "Ammoniak", u: "mg/l", g: [0, 0], o: [0, 0.25], hi: "Giftig! Ververs vandaag 30% water en voer 2 dagen niet. Morgen opnieuw testen." },
     { k: "no2", n: "Nitriet", u: "mg/l", g: [0, 0], o: [0, 0.1], hi: "Giftig! Ververs vandaag 30% water, voer minder en spoel het filter nu niet uit." },
     { k: "no3", n: "Nitraat", u: "mg/l", g: [0, 20], o: [0, 40], hi: "Te veel nitraat. Ververs wat meer of vaker en voer iets minder." }
   ];
+  // Welke waardes meten jullie? Ingesteld in het beheer (Instellingen > Waterwaardes); leeg = alles
+  const measured = settings => { const k = settings && settings.params; return Array.isArray(k) && k.length ? PARAMS.filter(p => k.includes(p.k)) : PARAMS; };
+  // Voor tabellen: wat jullie meten plus alles wat al eens is ingevuld
+  const shown = (settings, rows) => { const m = measured(settings); return PARAMS.filter(p => m.includes(p) || (rows || []).some(r => r[p.k] != null)); };
+  const label = p => p.l || p.n;
   const stat = (p, v) => v < p.o[0] || v > p.o[1] ? "bad" : v < p.g[0] || v > p.g[1] ? "warn" : "ok";
   const range = p => p.g[1] === 0 ? "0" : `${p.g[0]}–${p.g[1]}`;
   const tip = (p, v) => { const s = stat(p, v); return s === "ok" ? "Prima!" : (v < p.g[0] ? p.lo : p.hi); };
@@ -90,5 +95,5 @@
     if (t.id === "test") return "water";                                     // oude database zonder kolom
     return /temp/i.test(t.title || "") ? "temp" : "";
   };
-  window.AQ = { inputFor, today, addDays, diff, nice, time, esc, DAYS, DAYS_LONG, eff, every, status, dueText, PARAMS, stat, range, tip, client, registerSW, pushState, enablePush, isStandalone, isIOS };
+  window.AQ = { measured, shown, label, inputFor, today, addDays, diff, nice, time, esc, DAYS, DAYS_LONG, eff, every, status, dueText, PARAMS, stat, range, tip, client, registerSW, pushState, enablePush, isStandalone, isIOS };
 })();

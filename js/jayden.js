@@ -53,7 +53,7 @@ function render() {
   $("#soon").innerHTML = (soon.length ? soon : later.slice(0, 1)).map(t => taskCard(t)).join("")
     || `<div class="card empty">${loaded ? "Er staat geen onderhoud gepland." : "Laden…"}</div>`;
   $("#maint").innerHTML = S.tasks.filter(t => t.kind === "interval").sort((a, b) => AQ.status(a, S.comps).left - AQ.status(b, S.comps).left).map(t => taskCard(t, true)).join("");
-  renderWater(); renderBew();
+  renderFields(); renderWater(); renderBew();
 }
 
 function renderBew() {
@@ -74,10 +74,10 @@ document.addEventListener("click", async e => {
 function renderWater() {
   const L = S.meas[0];
   if (!L) { $("#latest").innerHTML = ""; $("#hist").innerHTML = '<p class="empty">Nog geen metingen. Doe je eerste test en vul hem hierboven in.</p>'; return; }
-  const rows = AQ.PARAMS.filter(p => L[p.k] != null).map(p => { const v = +L[p.k]; return `<div class="res"><span class="dot d-${AQ.stat(p, v)}"></span><div><b>${p.n}: ${v} ${p.u}</b> <span class="hint">(goed: ${AQ.range(p)} ${p.u})</span><div class="hint" style="font-size:15px">${AQ.tip(p, v)}</div></div></div>`; }).join("");
+  const rows = AQ.shown(S.settings, [L]).filter(p => L[p.k] != null).map(p => { const v = +L[p.k]; return `<div class="res"><span class="dot d-${AQ.stat(p, v)}"></span><div><b>${p.n}: ${v} ${p.u}</b> <span class="hint">(goed: ${AQ.range(p)} ${p.u})</span><div class="hint" style="font-size:15px">${AQ.tip(p, v)}</div></div></div>`; }).join("");
   const bad = AQ.PARAMS.some(p => L[p.k] != null && AQ.stat(p, +L[p.k]) === "bad");
   $("#latest").innerHTML = `<div class="card"><h3>Laatste meting · ${AQ.nice(L.measured_on)}</h3>${bad ? '<p class="late" style="font-weight:700;margin:6px 0">Let op: er is iets niet goed. Doe vandaag wat er staat en vraag papa mee te kijken.</p>' : ""}${rows}${L.note ? `<p class="hint">Notitie: ${AQ.esc(L.note)}</p>` : ""}</div>`;
-  $("#hist").innerHTML = `<table><thead><tr><th>Datum</th>${AQ.PARAMS.map(p => `<th>${p.n}</th>`).join("")}</tr></thead><tbody>${S.meas.map(r => `<tr><td>${AQ.nice(r.measured_on)}</td>${AQ.PARAMS.map(p => r[p.k] == null ? "<td>–</td>" : `<td class="c-${AQ.stat(p, +r[p.k])}">${+r[p.k]}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  $("#hist").innerHTML = `<table><thead><tr><th>Datum</th>${AQ.shown(S.settings, S.meas).map(p => `<th>${p.n}</th>`).join("")}</tr></thead><tbody>${S.meas.map(r => `<tr><td>${AQ.nice(r.measured_on)}</td>${AQ.shown(S.settings, S.meas).map(p => r[p.k] == null ? "<td>–</td>" : `<td class="c-${AQ.stat(p, +r[p.k])}">${+r[p.k]}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 }
 
 const MSG = (scene, kid, t) =>
@@ -88,13 +88,15 @@ const MSG = (scene, kid, t) =>
 // Eerst invullen: temperatuur of alle waterwaardes. Geeft de opgeslagen meting terug, of null als hij sluit.
 function vraagMeting(t, soort) {
   return new Promise(klaar => {
-    const velden = soort === "temp" ? AQ.PARAMS.filter(p => p.k === "temp") : AQ.PARAMS;
+    // Water testen = de waardes van de teststrip (temperatuur heeft een eigen taak)
+    const velden = soort === "temp" ? AQ.PARAMS.filter(p => p.k === "temp") : AQ.measured(S.settings).filter(p => p.k !== "temp");
+    if (!velden.length) velden.push(...AQ.PARAMS.filter(p => p.k !== "temp"));
     const ov = document.createElement("div");
     ov.className = "modal on"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
     ov.innerHTML = `<form class="card">
       <h2 style="margin:0 0 6px">${AQ.esc(t.title)}</h2>
       <p class="hint" style="font-size:15px;margin:0 0 12px">${soort === "temp" ? "Kijk op de thermometer en vul de temperatuur in." : "Doe de test en vul in wat je teststrip laat zien. Lege vakjes mag."}</p>
-      <div class="grid">${velden.map(p => `<div><label for="m-${p.k}">${p.n} <span class="hint">${p.u} · goed ${AQ.range(p)}</span></label><input id="m-${p.k}" type="text" inputmode="decimal" autocomplete="off" ${soort === "temp" ? "required" : ""}></div>`).join("")}</div>
+      <div class="grid">${velden.map(p => `<div><label for="m-${p.k}">${AQ.label(p)} <span class="hint">${p.u} · goed ${AQ.range(p)}</span></label><input id="m-${p.k}" type="text" inputmode="decimal" autocomplete="off" ${soort === "temp" ? "required" : ""}></div>`).join("")}</div>
       ${soort === "water" ? `<label for="m-note" style="margin-top:10px">Notitie <span class="hint">(mag leeg)</span></label><input id="m-note" maxlength="300">` : ""}
       <p class="late" id="m-err" style="font-weight:700;min-height:1em;margin:8px 0"></p>
       <div class="row"><button class="btn" type="submit" style="flex:1">Opslaan en afvinken</button><button class="btn ghost" type="button" data-nee style="min-height:44px">Annuleren</button></div></form>`;
@@ -171,18 +173,23 @@ document.addEventListener("click", async e => {
   await load(); await anim;
 });
 
-$("#fields").innerHTML = AQ.PARAMS.map(p => `<div><label for="f-${p.k}">${p.n} <span class="hint">${p.u} · goed ${AQ.range(p)}</span></label><input id="f-${p.k}" type="text" inputmode="decimal" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*"></div>`).join("");
+function renderFields() {
+  const keep = {}; for (const i of document.querySelectorAll("#fields input")) keep[i.id] = i.value;   // ingevulde waardes niet kwijtraken
+  $("#fields").innerHTML = AQ.measured(S.settings).map(p => `<div><label for="f-${p.k}">${AQ.label(p)} <span class="hint">${p.u} · goed ${AQ.range(p)}</span></label><input id="f-${p.k}" type="text" inputmode="decimal" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*"></div>`).join("");
+  for (const [id, v] of Object.entries(keep)) { const i = document.getElementById(id); if (i) i.value = v; }
+}
+renderFields();
 $("#f-date").value = AQ.today(); $("#f-date").max = AQ.today(); $("#f-date").min = AQ.addDays(AQ.today(), -7);
 $("#form").addEventListener("submit", async e => {
   e.preventDefault(); if (!sb) return;
   const r = { measured_on: $("#f-date").value || AQ.today(), note: $("#f-note").value.trim() || null }; let any = false;
-  for (const p of AQ.PARAMS) { const v = $("#f-" + p.k).value.replace(",", "."); if (v !== "" && !isNaN(+v)) { r[p.k] = +v; any = true; } }
+  for (const p of AQ.PARAMS) { const el = $("#f-" + p.k); if (!el) continue; const v = el.value.replace(",", "."); if (v !== "" && !isNaN(+v)) { r[p.k] = +v; any = true; } }
   if (!any) { toast("Vul minstens één waarde in"); return; }
   $("#btnSave").disabled = true;
   const { error } = await sb.from("aq_measurements").insert(r);
   $("#btnSave").disabled = false;
   if (error) { toast("Opslaan lukte niet: " + error.message); return; }
-  for (const p of AQ.PARAMS) $("#f-" + p.k).value = ""; $("#f-note").value = "";
+  for (const i of document.querySelectorAll("#fields input")) i.value = ""; $("#f-note").value = "";
   // Meting via het tabblad Water: taken die op invullen wachten meteen afvinken
   if (r.measured_on === AQ.today()) for (const t of S.tasks) {
     const soort = AQ.inputFor(t), st = AQ.status(t, S.comps);

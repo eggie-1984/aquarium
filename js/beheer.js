@@ -127,6 +127,8 @@ function render() {
   renderWater(); renderLog();
   $("#st-tank").value = B.settings.tank_name || ""; $("#st-l").value = B.settings.liters || 54; $("#st-r2").value = tt(B.settings.second_remind);
   $("#st-def").value = tt(B.settings.remind_default || "17:00");
+  const aan = AQ.measured(B.settings);
+  $("#st-params").innerHTML = AQ.PARAMS.map(p => `<label><input type="checkbox" value="${p.k}" ${aan.includes(p) ? "checked" : ""}>${AQ.label(p)}</label>`).join("");
   $("#st-times").innerHTML = dayGrid("st-t", B.settings.remind_days);
   $("#st-perday").checked = Object.values(B.settings.remind_days || {}).some(Boolean);
   $("#st-times").hidden = !$("#st-perday").checked;
@@ -134,7 +136,7 @@ function render() {
 
 function renderWater() {
   const asc = [...B.meas].reverse();
-  $("#w-spark").innerHTML = AQ.PARAMS.map(p => {
+  $("#w-spark").innerHTML = AQ.shown(B.settings, B.meas).map(p => {
     const pts = asc.filter(m => m[p.k] != null).slice(-20);
     if (!pts.length) return "";
     const vals = pts.map(m => +m[p.k]), lo = Math.min(p.o[0], ...vals), hi = Math.max(p.o[1], ...vals) || 1, span = hi - lo || 1;
@@ -145,7 +147,7 @@ function renderWater() {
       <svg viewBox="0 0 300 70" preserveAspectRatio="none" aria-label="Verloop ${p.n}"><rect x="0" y="${y(p.g[1]).toFixed(1)}" width="300" height="${Math.max(2, y(p.g[0]) - y(p.g[1])).toFixed(1)}" fill="var(--ok)" opacity=".15"/>
       <polyline points="${n === 1 ? "0," + y(last) + " 300," + y(last) : line}" fill="none" stroke="var(--deep)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
       <div class="hint">Goed: ${AQ.range(p)} ${p.u} · ${n} meting${n === 1 ? "" : "en"}</div></div>`; }).join("");
-  $("#w-table").innerHTML = B.meas.length ? `<table><thead><tr><th>Datum</th><th style="text-align:left">Door</th>${AQ.PARAMS.map(p => `<th>${p.n}</th>`).join("")}<th style="text-align:left">Notitie</th><th></th></tr></thead><tbody>${B.meas.map(r => `<tr><td>${AQ.nice(r.measured_on)}</td><td style="text-align:left">${AQ.esc(r.by_name || "")}</td>${AQ.PARAMS.map(p => r[p.k] == null ? "<td>–</td>" : `<td class="c-${AQ.stat(p, +r[p.k])}">${+r[p.k]}</td>`).join("")}<td style="text-align:left;white-space:normal;min-width:140px">${AQ.esc(r.note)}</td><td><button class="btn ghost" data-delm="${r.id}">Wissen</button></td></tr>`).join("")}</tbody></table>`
+  $("#w-table").innerHTML = B.meas.length ? `<table><thead><tr><th>Datum</th><th style="text-align:left">Door</th>${AQ.shown(B.settings, B.meas).map(p => `<th>${p.n}</th>`).join("")}<th style="text-align:left">Notitie</th><th></th></tr></thead><tbody>${B.meas.map(r => `<tr><td>${AQ.nice(r.measured_on)}</td><td style="text-align:left">${AQ.esc(r.by_name || "")}</td>${AQ.shown(B.settings, B.meas).map(p => r[p.k] == null ? "<td>–</td>" : `<td class="c-${AQ.stat(p, +r[p.k])}">${+r[p.k]}</td>`).join("")}<td style="text-align:left;white-space:normal;min-width:140px">${AQ.esc(r.note)}</td><td><button class="btn ghost" data-delm="${r.id}">Wissen</button></td></tr>`).join("")}</tbody></table>`
     : '<p class="empty">Nog geen metingen.</p>';
 }
 
@@ -250,7 +252,7 @@ document.addEventListener("click", async e => {
 $("#st-perday").addEventListener("change", () => { $("#st-times").hidden = !$("#st-perday").checked; });
 $("#setForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const { error } = await sb.from("aq_settings").update({ tank_name: $("#st-tank").value.trim(), liters: +$("#st-l").value, second_remind: $("#st-r2").value || null, remind_default: $("#st-def").value || "17:00", remind_days: $("#st-perday").checked ? readGrid("st-t", $("#st-def").value) : {}, updated_at: new Date().toISOString() }).eq("id", 1);
+  const { error } = await sb.from("aq_settings").update({ tank_name: $("#st-tank").value.trim(), liters: +$("#st-l").value, second_remind: $("#st-r2").value || null, remind_default: $("#st-def").value || "17:00", remind_days: $("#st-perday").checked ? readGrid("st-t", $("#st-def").value) : {}, params: [...document.querySelectorAll("#st-params input:checked")].map(i => i.value), updated_at: new Date().toISOString() }).eq("id", 1);
   if (error) toast("Opslaan mislukt: " + error.message); else { toast("Instellingen opgeslagen"); load(); }
 });
 
