@@ -43,6 +43,10 @@
 .prow label{flex:1;display:flex;align-items:center;margin:0;font-weight:700}
 .prow .hint{font-weight:400}
 .cols{display:flex;gap:6px;flex-wrap:wrap}.cols label{display:flex;flex-direction:column;align-items:center;font-size:12px;margin:0}.cols input{width:44px;height:36px;padding:2px;min-height:0}
+.vlog select{width:auto;min-height:36px;padding:4px 8px;font-size:14px}
+.vn{flex:none;font:600 20px Fredoka,sans-serif;width:1.8em;text-align:right}
+@media(max-width:600px){.vlog{flex-wrap:wrap}.vlog>span:nth-child(2){flex:1 1 calc(100% - 60px)!important}.vlog>.row{flex:1 1 100%}}
+.sig{border-left:5px solid var(--ok)}.sig.warn{border-left-color:var(--warn)}.sig.bad{border-left-color:var(--bad)}
 .by{color:var(--soft);font-weight:600}
 </style>
 </head>
@@ -54,7 +58,7 @@
  </div>
 </header>
 <nav id="nav" hidden><div class="wrap" id="tabs">
- <a href="#overzicht" data-t="overzicht">Overzicht</a><a href="#taken" data-t="taken">Taken</a><a href="#water" data-t="water">Water</a><a href="#logboek" data-t="logboek">Logboek</a><a href="#gezin" data-t="gezin">Gezin</a><a href="#instellingen" data-t="instellingen">Instellingen</a>
+ <a href="#overzicht" data-t="overzicht">Overzicht</a><a href="#taken" data-t="taken">Taken</a><a href="#water" data-t="water">Water</a><a href="#vissen" data-t="vissen">Vissen</a><a href="#logboek" data-t="logboek">Logboek</a><a href="#gezin" data-t="gezin">Gezin</a><a href="#instellingen" data-t="instellingen">Instellingen</a>
 </div></nav>
 <main class="band"><div class="wrap">
  <form class="card" id="login" hidden>
@@ -68,6 +72,7 @@
  <div class="card" id="cfg" hidden><h3>Nog niet gekoppeld</h3><p>Vul eerst je Supabase-gegevens in bij <b>js/config.js</b> (zie README).</p></div>
 
  <section id="s-overzicht">
+  <div id="o-vis"></div>
   <h2>Vandaag</h2><div id="o-today"></div>
   <h2 style="margin-top:22px">Afgelopen 14 dagen</h2>
   <div class="card scroll"><table class="cal" id="o-cal"></table><p class="hint" style="margin:8px 0 0"><span class="c ok ini">J</span> gedaan (letter van wie) &nbsp; <span class="c miss">✕</span> vergeten &nbsp; <span class="c open"></span> nog open &nbsp; <span class="c off">·</span> geen dag</p></div>
@@ -85,6 +90,18 @@
   <h2>Waterwaardes</h2>
   <div class="spark" id="w-spark"></div>
   <div class="card scroll" id="w-table"></div>
+ </section>
+
+ <section id="s-vissen">
+  <div class="trow" style="margin-bottom:14px"><h2 style="margin:0">Visbestand</h2><div class="row" id="v-knoppen"><button class="btn" data-vis="erbij">+ Erbij</button><button class="btn" data-vis="eraf" style="background:var(--deep)">− Gestorven of weg</button></div></div>
+  <div id="v-signaal"></div>
+  <div class="card" id="v-lijst"></div>
+  <h2 style="margin-top:22px">Per maand</h2>
+  <div class="card scroll" id="v-maand"></div>
+  <h2 style="margin-top:22px">Wijzigingen</h2>
+  <div class="card" id="v-log"></div>
+  <h2 style="margin-top:22px">Tellingen van de kinderen</h2>
+  <div class="card" id="v-tel"></div>
  </section>
 
  <section id="s-logboek">
@@ -141,6 +158,7 @@
 <script src="js/config.js"></script>
 <script src="js/logic.js"></script>
 <script src="js/anim.js"></script>
+<script src="js/bewoners.js"></script>
 <script src="js/beheer.js"></script>
 <script src="update.js"></script>
 </body>

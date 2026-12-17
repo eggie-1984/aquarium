@@ -1,7 +1,7 @@
 // Service worker: app offline openen, pushmeldingen tonen en updates (zie update.js)
-const VERSIE = "3.3";                      // gelijk houden met versie.json
+const VERSIE = "3.4";                      // gelijk houden met versie.json
 const CACHE = "aquarium-v" + VERSIE;
-const SHELL = ["./", "index.html", "beheer.html", "css/app.css", "js/config.js", "js/logic.js", "js/anim.js", "js/jayden.js", "js/beheer.js",
+const SHELL = ["./", "index.html", "beheer.html", "css/app.css", "js/config.js", "js/logic.js", "js/anim.js", "js/bewoners.js", "js/jayden.js", "js/beheer.js",
   "manifest.webmanifest", "manifest-beheer.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/badge-96.png"];
 
 // Welke versie heeft de gebruiker goedgekeurd? Bewaard in de cache-opslag.

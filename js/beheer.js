@@ -2,7 +2,7 @@
 {
 const $ = s => document.querySelector(s);
 const sb = AQ.client();
-const B = { settings: {}, tasks: [], comps: [], meas: [] };
+const B = { settings: {}, tasks: [], comps: [], meas: [], bew: null, vislog: null, tel: [] };
 
 const tt = t => String(t || "").slice(0, 5);
 // Meldingstijd van een taak op een bepaalde weekdag (0 = zondag): eigen tijd voor die dag, anders de standaardtijd
@@ -58,14 +58,18 @@ $("#btnOut").addEventListener("click", async () => { await sb.auth.signOut(); lo
 // ---------- Data ----------
 async function load() {
   const from = AQ.addDays(AQ.today(), -60);
-  const [st, ta, co, me] = await Promise.all([
+  const [st, ta, co, me, be, vl, te] = await Promise.all([
     sb.from("aq_settings").select("*").eq("id", 1).single(),
     sb.from("aq_tasks").select("*").order("sort"),
     sb.from("aq_completions").select("*").gte("done_on", from).order("done_at", { ascending: false }),
-    sb.from("aq_measurements").select("*").order("measured_on", { ascending: false }).order("id", { ascending: false }).limit(200)
+    sb.from("aq_measurements").select("*").order("measured_on", { ascending: false }).order("id", { ascending: false }).limit(200),
+    sb.from("aq_bewoners").select("*").order("sort").order("id"),
+    sb.from("aq_vislog").select("*").order("datum", { ascending: false }).order("id", { ascending: false }).limit(500),
+    sb.from("aq_tellingen").select("*").order("done_at", { ascending: false }).limit(15)
   ]);
   if (ta.error) { toast("Laden mislukt: " + ta.error.message); return; }
   B.settings = st.data || {}; AQ.setDefs(B.settings); B.tasks = ta.data; B.comps = co.data || []; B.meas = (me.data || []).map(AQ.flat);
+  B.bew = be.error ? null : be.data; B.vislog = vl.error ? null : vl.data; B.tel = te.data || [];   // null = tabel bestaat nog niet
   render();
 }
 const lastDone = id => B.comps.find(c => c.task_id === id);
@@ -93,7 +97,7 @@ function render() {
     <div class="stat"><b>${plan ? Math.round(hit / plan * 100) : 100}%</b><span>dagtaken gedaan (14 dagen)</span></div>
     <div class="stat"><b style="font-size:17px;line-height:1.4">${whoTxt}</b><span>afgevinkt per persoon (14 dagen)</span></div>
     <div class="stat"><b>${next ? AQ.nice(AQ.eff(next)) : "–"}</b><span>${next ? AQ.esc(next.title) : "geen onderhoud"}</span></div>
-    <div class="stat"><b>${L ? `<span class="dot d-${ws}"></span> ` + AQ.nice(L.measured_on) : "–"}</b><span>laatste meting</span></div>`;
+    <div class="stat"><b>${L ? `<span class="dot d-${ws}"></span> ` + AQ.nice(L.measured_on) : "–"}</b><span>laatste meting</span></div>${visStat()}`;
 
   // Vandaag
   $("#o-today").innerHTML = now.length ? `<div class="card">${now.map(t => { const s = AQ.status(t, todayComps);
@@ -124,7 +128,7 @@ function render() {
     return `<div class="card"><div class="trow"><h3>${AQ.esc(t.title)}<span class="tag">${t.kind}</span>${t.active ? "" : '<span class="tag">uit</span>'}</h3><button class="btn ghost" data-edit="${t.id}">Aanpassen</button></div>
       <p class="hint" style="font-size:15px;margin:6px 0 4px">${AQ.esc(t.description)}</p><div style="font-weight:700;font-size:14px">${sum} · melding ${timeSummary(t)}${AQ.inputFor(t) ? ` · eerst ${AQ.inputFor(t) === "temp" ? "temperatuur" : "waterwaardes"} invullen` : ""}</div></div>`; }).join("");
 
-  renderWater(); renderLog();
+  renderWater(); renderLog(); renderVis();
   $("#st-tank").value = B.settings.tank_name || ""; $("#st-l").value = B.settings.liters || 54; $("#st-r2").value = tt(B.settings.second_remind);
   $("#st-def").value = tt(B.settings.remind_default || "17:00");
   const aan = AQ.measured(B.settings);
@@ -159,6 +163,82 @@ function renderLog() {
     `<div class="logi"><span><b>${AQ.time(c.done_at)}</b> &nbsp;${AQ.esc(title(c.task_id))}${c.done_by_name ? ` <span class="by">· ${AQ.esc(c.done_by_name)}</span>` : ""}</span><button class="btn ghost" data-delc="${c.id}">Wissen</button></div>`).join("")}`).join("")
     || '<p class="empty">Nog niets afgevinkt.</p>';
 }
+
+// ---------- Visbestand ----------
+const dieren = n => n === 1 ? "1 dier" : n + " dieren";
+const plusmin = v => v > 0 ? "+" + v : "−" + Math.abs(v);
+const datumJaar = d => new Date(d + "T12:00").toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric" });
+const echt = () => (B.vislog || []).filter(l => l.soort !== "start");
+const visTotaal = () => (B.bew || []).reduce((n, r) => n + r.aantal, 0);
+const wijzigTekst = l => `${AQB.REDEN[l.soort] || l.soort}: ${Math.abs(l.verschil)} × ${AQ.esc(l.naam)}`;
+function visStat() {
+  if (!B.bew) return "";
+  const l = echt()[0];
+  return `<div class="stat"><b>${visTotaal()}</b><span>dieren${l ? " · laatste wijziging " + AQ.nice(l.datum) : ""}</span></div>`;
+}
+// Waterwaardes die niet goed waren in de laatste meting tot en met die dag (hooguit 14 dagen oud)
+function waterRond(dag) {
+  const gezien = new Set(), uit = [];
+  for (const m of B.meas) {
+    const d = AQ.diff(dag, m.measured_on); if (d < 0 || d > 14) continue;
+    for (const p of AQ.PARAMS) if (m[p.k] != null && !gezien.has(p.k)) { gezien.add(p.k); if (AQ.stat(p, +m[p.k]) !== "ok") uit.push(`${p.n} ${+m[p.k]} ${p.u}`.trim()); }
+  }
+  return { gemeten: gezien.size > 0, uit };
+}
+function signaalKaart() {
+  if (!B.vislog) return "";
+  const s = AQB.signaal(B.vislog), kop = { ok: s.n30 ? "Sterfte is niet opvallend" : "Geen sterfte de afgelopen 30 dagen", warn: "Let op: er gaan vaker dieren dood", bad: "Er gaan veel dieren dood" }[s.niveau];
+  const w = waterRond(AQ.today());
+  return `<div class="card sig ${s.niveau}"><h3>${kop}</h3>
+    <p style="margin:6px 0 0"><b>${s.n30}</b> gestorven in de laatste 30 dagen${s.n30 ? `, op ${s.dagen} ${s.dagen === 1 ? "dag" : "verschillende dagen"}` : ""}. De 30 dagen daarvoor: <b>${s.vorige}</b>.</p>
+    ${s.niveau === "ok" ? "" : `<p style="margin:6px 0 0">${!w.gemeten ? "Er is de laatste 14 dagen geen water gemeten. Doe dat vandaag." : w.uit.length ? `Water nu niet goed: <b>${AQ.esc(w.uit.join(", "))}</b>. <a href="#water">Bekijk de metingen</a>` : "De laatste waterwaardes waren goed. Kijk of je ziektes ziet, en of nieuwe dieren iets meegebracht kunnen hebben."}</p>`}
+    <p class="hint" style="margin:8px 0 0">Oranje: sterfte op 2 dagen of 3 dieren binnen 30 dagen. Rood: sterfte op 3 dagen binnen 30 dagen, of 3 dieren binnen een week.</p></div>`;
+}
+const telTekst = t => {
+  const mis = (t.resultaat || []).filter(r => r.geteld < r.verwacht), meer = (t.resultaat || []).filter(r => r.geteld > r.verwacht);
+  const wat = (r, anders) => r.reden && AQB.REDEN[r.reden] ? AQB.REDEN[r.reden].toLowerCase() : anders;
+  return [...mis.map(r => `${r.verwacht - r.geteld} × ${AQ.esc(r.naam)} ${wat(r, "niet gezien")}`), ...meer.map(r => `${r.geteld - r.verwacht} × ${AQ.esc(r.naam)} ${wat(r, "extra geteld")}`)].join(", ") || "Iedereen gezien";
+};
+function renderVis() {
+  const log = echt(), l = log[0], t = B.tel[0], s = B.vislog ? AQB.signaal(B.vislog) : null;
+  $("#o-vis").innerHTML = !B.bew ? "" : (s && s.niveau !== "ok" ? signaalKaart() : "") + `<div class="card"><div class="trow"><h3>Visbestand: ${dieren(visTotaal())}</h3><a class="btn ghost" href="#vissen">Bekijken</a></div>
+    <p style="margin:8px 0 0">${B.bew.filter(r => r.aantal > 0).map(r => `<b>${r.aantal}</b> ${AQ.esc(r.naam)}`).join(" · ") || "Nog niets ingevuld."}</p>
+    <p class="hint" style="margin:8px 0 0;font-size:14px">${l ? `Laatste wijziging: ${datumJaar(l.datum)}, ${wijzigTekst(l)}<br>` : ""}${t ? `Laatste telling: ${AQ.nice(t.done_on)}${t.done_by_name ? " door " + AQ.esc(t.done_by_name) : ""}. ${telTekst(t)}` : "Nog niet geteld."}</p></div>`;
+
+  $("#v-knoppen").hidden = !B.vislog;
+  $("#v-signaal").innerHTML = B.vislog ? signaalKaart() : `<div class="card sig warn"><h3>Het logboek staat nog niet aan</h3><p style="margin:6px 0 0">Draai één keer <b>supabase/visbestand.sql</b> in de SQL Editor van Supabase. Vanaf dan wordt elke wijziging bewaard.</p></div>`;
+  if (!B.bew) { $("#v-lijst").innerHTML = '<p class="empty">De lijst met dieren bestaat nog niet in de database (zie README).</p>'; }
+  else $("#v-lijst").innerHTML = `<div class="trow"><h3>Nu in het aquarium: ${dieren(visTotaal())}</h3><button class="btn ghost" data-vislijst>Lijst aanpassen</button></div>` + (B.bew.map(r => {
+    const w = log.find(x => x.bewoner_id === r.id), dood = log.filter(x => x.bewoner_id === r.id && x.soort === "sterfte").reduce((n, x) => n - x.verschil, 0);
+    return `<div class="logi"><span class="vn">${r.aantal}</span><span style="flex:1"><b>${AQ.esc(r.naam)}</b><br><span class="hint">${w ? `${datumJaar(w.datum)}: ${(AQB.REDEN[w.soort] || w.soort).toLowerCase()} ${plusmin(w.verschil)}` : "nog geen wijzigingen"}${dood ? ` · ${dood} gestorven in totaal` : ""}</span></span>${B.vislog ? `<span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn ghost" data-vis="eraf" data-id="${r.id}" aria-label="${AQ.esc(r.naam)} eraf" ${r.aantal ? "" : "disabled"}>−</button><button class="btn ghost" data-vis="erbij" data-id="${r.id}" aria-label="${AQ.esc(r.naam)} erbij">+</button></span>` : ""}</div>`;
+  }).join("") || '<p class="empty">Nog geen dieren ingevuld.</p>');
+
+  // Laatste 6 maanden
+  const nu = new Date(AQ.today() + "T12:00"), som = (r, ...k) => r.filter(x => k.includes(x.soort)).reduce((n, x) => n + Math.abs(x.verschil), 0) || "–";
+  $("#v-maand").innerHTML = `<table><thead><tr><th>Maand</th><th>Gestorven</th><th>Gekocht</th><th>Geboren</th><th>Weggegeven</th></tr></thead><tbody>${[0, 1, 2, 3, 4, 5].map(i => {
+    const d = new Date(nu.getFullYear(), nu.getMonth() - i, 1, 12), m = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"), r = log.filter(x => x.datum.startsWith(m)), dood = som(r, "sterfte");
+    return `<tr><td>${d.toLocaleDateString("nl-NL", { month: "long", year: "numeric" })}</td><td${dood === "–" ? "" : ' class="late" style="font-weight:800"'}>${dood}</td><td>${som(r, "aankoop")}</td><td>${som(r, "geboren")}</td><td>${som(r, "weggegeven")}</td></tr>`; }).join("")}</tbody></table>`;
+
+  $("#v-log").innerHTML = (B.vislog || []).map(x => {
+    const w = x.soort === "sterfte" ? waterRond(x.datum) : null, vast = ["start", "verwijderd"].includes(x.soort);
+    return `<div class="logi vlog"><span class="vn ${x.soort === "sterfte" ? "late" : ""}">${x.soort === "start" ? x.verschil : plusmin(x.verschil)}</span><span style="flex:1"><b>${AQ.esc(x.naam)}</b> <span class="by">· ${datumJaar(x.datum)}${x.done_by_name ? " · " + AQ.esc(x.done_by_name) : ""}</span>
+      ${x.notitie ? `<br>${AQ.esc(x.notitie)}` : ""}${w ? `<br><span class="hint">${!w.gemeten ? "Water in de 14 dagen ervoor niet gemeten" : w.uit.length ? "Water toen niet goed: " + AQ.esc(w.uit.join(", ")) : "Water toen goed"}</span>` : ""}</span>
+      <span class="row" style="gap:6px;justify-content:flex-end">${vast ? `<span class="hint">${AQB.REDEN[x.soort]}</span>` : `<select data-visreden="${x.id}" aria-label="Reden">${AQB.redenen(x.verschil).map(k => `<option value="${k}"${k === x.soort ? " selected" : ""}>${AQB.REDEN[k]}</option>`).join("")}</select><button class="btn ghost" data-visweg="${x.id}" title="Haalt de regel weg en zet het aantal terug">Ongedaan</button>`}</span></div>`;
+  }).join("") || '<p class="empty">Nog geen wijzigingen.</p>';
+
+  $("#v-tel").innerHTML = B.tel.map(x => `<div class="logi"><span><span class="dot d-${x.alles_er ? "ok" : "warn"}"></span> <b>${AQ.nice(x.done_on)}</b>${x.done_by_name ? ` <span class="by">· ${AQ.esc(x.done_by_name)}</span>` : ""}<br><span class="hint">${telTekst(x)}</span></span></div>`).join("") || '<p class="empty">Nog niet geteld.</p>';
+}
+document.addEventListener("click", async e => {
+  const v = e.target.closest("[data-vis]"), weg = e.target.closest("[data-visweg]");
+  if (v && await AQB.wijzig(sb, B.bew || [], v.dataset.vis, v.dataset.id)) { toast("Opgeslagen"); load(); }
+  if (e.target.closest("[data-vislijst]") && await AQB.lijst(sb)) { toast("Lijst opgeslagen"); load(); }
+  if (weg && armed(weg)) { const { error } = await sb.rpc("aq_vis_ongedaan", { p_id: +weg.dataset.visweg }); if (error) toast(error.message); else { toast("Ongedaan gemaakt"); load(); } }
+});
+document.addEventListener("change", async e => {
+  const r = e.target.closest("[data-visreden]"); if (!r) return;
+  const { error } = await sb.from("aq_vislog").update({ soort: r.value }).eq("id", +r.dataset.visreden);
+  toast(error ? "Opslaan mislukt: " + error.message : "Reden aangepast"); load();
+});
 
 // ---------- Taak bewerken ----------
 let editing = null;
@@ -450,7 +530,7 @@ $("#btnRefresh").addEventListener("click", async () => {
 
 function route() {
   if ($("#nav").hidden) return;
-  const t = (location.hash || "#overzicht").slice(1), ok = ["overzicht", "taken", "water", "logboek", "gezin", "instellingen"].includes(t) ? t : "overzicht";
+  const t = (location.hash || "#overzicht").slice(1), ok = ["overzicht", "taken", "water", "vissen", "logboek", "gezin", "instellingen"].includes(t) ? t : "overzicht";
   if (ok === "gezin") loadMembers();
   document.querySelectorAll("main section").forEach(s => s.classList.toggle("on", s.id === "s-" + ok));
   document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("on", a.dataset.t === ok));
