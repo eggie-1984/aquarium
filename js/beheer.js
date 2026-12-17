@@ -187,12 +187,12 @@ function waterRond(dag) {
 }
 function signaalKaart() {
   if (!B.vislog) return "";
-  const s = AQB.signaal(B.vislog), kop = { ok: s.n30 ? "Sterfte is niet opvallend" : "Geen sterfte de afgelopen 30 dagen", warn: "Let op: er gaan vaker dieren dood", bad: "Er gaan veel dieren dood" }[s.niveau];
+  const s = AQB.signaal(B.vislog), kop = { ok: s.n30 ? "Niet opvallend veel dode dieren" : "Geen dode dieren de afgelopen 30 dagen", warn: "Let op: er gaan vaker dieren dood", bad: "Er gaan veel dieren dood" }[s.niveau];
   const w = waterRond(AQ.today());
   return `<div class="card sig ${s.niveau}"><h3>${kop}</h3>
-    <p style="margin:6px 0 0"><b>${s.n30}</b> gestorven in de laatste 30 dagen${s.n30 ? `, op ${s.dagen} ${s.dagen === 1 ? "dag" : "verschillende dagen"}` : ""}. De 30 dagen daarvoor: <b>${s.vorige}</b>.</p>
+    <p style="margin:6px 0 0"><b>${s.n30}</b> dood in de laatste 30 dagen${s.n30 ? `, op ${s.dagen} ${s.dagen === 1 ? "dag" : "verschillende dagen"}` : ""}. De 30 dagen daarvoor: <b>${s.vorige}</b>.</p>
     ${s.niveau === "ok" ? "" : `<p style="margin:6px 0 0">${!w.gemeten ? "Er is de laatste 14 dagen geen water gemeten. Doe dat vandaag." : w.uit.length ? `Water nu niet goed: <b>${AQ.esc(w.uit.join(", "))}</b>. <a href="#water">Bekijk de metingen</a>` : "De laatste waterwaardes waren goed. Kijk of je ziektes ziet, en of nieuwe dieren iets meegebracht kunnen hebben."}</p>`}
-    <p class="hint" style="margin:8px 0 0">Oranje: sterfte op 2 dagen of 3 dieren binnen 30 dagen. Rood: sterfte op 3 dagen binnen 30 dagen, of 3 dieren binnen een week.</p></div>`;
+    <p class="hint" style="margin:8px 0 0">Oranje: dode dieren op 2 dagen, of 3 dood binnen 30 dagen. Rood: dode dieren op 3 dagen binnen 30 dagen, of 3 dood binnen een week.</p></div>`;
 }
 const telTekst = t => {
   const mis = (t.resultaat || []).filter(r => r.geteld < r.verwacht), meer = (t.resultaat || []).filter(r => r.geteld > r.verwacht);
@@ -210,12 +210,12 @@ function renderVis() {
   if (!B.bew) { $("#v-lijst").innerHTML = '<p class="empty">De lijst met dieren bestaat nog niet in de database (zie README).</p>'; }
   else $("#v-lijst").innerHTML = `<div class="trow"><h3>Nu in het aquarium: ${dieren(visTotaal())}</h3><button class="btn ghost" data-vislijst>Lijst aanpassen</button></div>` + (B.bew.map(r => {
     const w = log.find(x => x.bewoner_id === r.id), dood = log.filter(x => x.bewoner_id === r.id && x.soort === "sterfte").reduce((n, x) => n - x.verschil, 0);
-    return `<div class="logi"><span class="vn">${r.aantal}</span><span style="flex:1"><b>${AQ.esc(r.naam)}</b><br><span class="hint">${w ? `${datumJaar(w.datum)}: ${(AQB.REDEN[w.soort] || w.soort).toLowerCase()} ${plusmin(w.verschil)}` : "nog geen wijzigingen"}${dood ? ` · ${dood} gestorven in totaal` : ""}</span></span>${B.vislog ? `<span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn ghost" data-vis="eraf" data-id="${r.id}" aria-label="${AQ.esc(r.naam)} eraf" ${r.aantal ? "" : "disabled"}>−</button><button class="btn ghost" data-vis="erbij" data-id="${r.id}" aria-label="${AQ.esc(r.naam)} erbij">+</button></span>` : ""}</div>`;
+    return `<div class="logi"><span class="vn">${r.aantal}</span><span style="flex:1"><b>${AQ.esc(r.naam)}</b><br><span class="hint">${w ? `${datumJaar(w.datum)}: ${(AQB.REDEN[w.soort] || w.soort).toLowerCase()} ${plusmin(w.verschil)}` : "nog geen wijzigingen"}${dood ? ` · ${dood} dood in totaal` : ""}</span></span>${B.vislog ? `<span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn ghost" data-vis="eraf" data-id="${r.id}" aria-label="${AQ.esc(r.naam)} eraf" ${r.aantal ? "" : "disabled"}>−</button><button class="btn ghost" data-vis="erbij" data-id="${r.id}" aria-label="${AQ.esc(r.naam)} erbij">+</button></span>` : ""}</div>`;
   }).join("") || '<p class="empty">Nog geen dieren ingevuld.</p>');
 
   // Laatste 6 maanden
   const nu = new Date(AQ.today() + "T12:00"), som = (r, ...k) => r.filter(x => k.includes(x.soort)).reduce((n, x) => n + Math.abs(x.verschil), 0) || "–";
-  $("#v-maand").innerHTML = `<table><thead><tr><th>Maand</th><th>Gestorven</th><th>Gekocht</th><th>Geboren</th><th>Weggegeven</th></tr></thead><tbody>${[0, 1, 2, 3, 4, 5].map(i => {
+  $("#v-maand").innerHTML = `<table><thead><tr><th>Maand</th><th>Dood</th><th>Gekocht</th><th>Geboren</th><th>Weggegeven</th></tr></thead><tbody>${[0, 1, 2, 3, 4, 5].map(i => {
     const d = new Date(nu.getFullYear(), nu.getMonth() - i, 1, 12), m = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"), r = log.filter(x => x.datum.startsWith(m)), dood = som(r, "sterfte");
     return `<tr><td>${d.toLocaleDateString("nl-NL", { month: "long", year: "numeric" })}</td><td${dood === "–" ? "" : ' class="late" style="font-weight:800"'}>${dood}</td><td>${som(r, "aankoop")}</td><td>${som(r, "geboren")}</td><td>${som(r, "weggegeven")}</td></tr>`; }).join("")}</tbody></table>`;
 

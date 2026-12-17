@@ -108,6 +108,7 @@ Zonder in te loggen ziet niemand iets. In het beheer zie je overal wie iets geda
 | Op de tweede herinnering (standaard 19:30) als er nog iets openstaat | kinderen en jij |
 | Onderhoud dat te laat is | jij |
 | Een meting met een rode waarde | jij |
+| Een dier is dood gemeld (binnen een minuut of twee) | jij, behalve als je het zelf invulde |
 
 ## Taak verschuiven
 
@@ -144,20 +145,20 @@ Vergeet je het versienummer te verhogen? Dan krijgt niemand de nieuwe versie te 
 
 ## Bewoners tellen
 
-Bij **Even kijken en tellen** telt Jayden de dieren met een + en −. De app vergelijkt dat met de lijst van wat erin zit. Klopt het aantal niet, dan moet hij kiezen wat er gebeurd is: gestorven, weggegeven, geboren, gekocht of niet gezien. Bij die eerste vier past de app de lijst meteen aan. Bij niet gezien blijft de lijst zoals hij was. In het beheer zie je onder **Overzicht** de laatste telling, met wat er niet gezien is. Oudere tellingen staan bij **Vissen**.
+Bij **Even kijken en tellen** telt Jayden de dieren met een + en −. De app vergelijkt dat met de lijst van wat erin zit. Klopt het aantal niet, dan moet hij kiezen wat er gebeurd is: dood, weggegeven, geboren, gekocht of niet gezien. Bij die eerste vier past de app de lijst meteen aan. Bij niet gezien blijft de lijst zoals hij was. In het beheer zie je onder **Overzicht** de laatste telling, met wat er niet gezien is. Oudere tellingen staan bij **Vissen**.
 
 De lijst vul je in de app in (tabblad **Onderhoud**) of in het beheer (**Vissen > Lijst aanpassen**).
 
 **Eenmalig nodig:** draai `supabase/bewoners.sql` in de **SQL Editor** van Supabase. Zolang je dat niet gedaan hebt, werkt de app gewoon zoals eerst, zonder tellen.
 
 
-## Visbestand en sterfte bijhouden
+## Visbestand en dode dieren bijhouden
 
-In het beheer staat bij **Vissen** wat er nu in het aquarium zit en wanneer dat voor het laatst veranderd is. Met **Erbij** en **Gestorven of weg** leg je vast wat er gebeurd is, met datum en notitie. Past een kind een aantal aan in de app, dan moet het een reden kiezen en komt dat ook in het logboek.
+In het beheer staat bij **Vissen** wat er nu in het aquarium zit en wanneer dat voor het laatst veranderd is. Met **Erbij** en **Dood of weg** leg je vast wat er gebeurd is, met datum en notitie. Past een kind een aantal aan in de app, dan moet het een reden kiezen en komt dat ook in het logboek.
 
 - Klopt een reden niet? Kies een andere bij **Wijzigingen**.
 - **Ongedaan** haalt de regel weg en zet het aantal terug.
-- Bij sterfte zie je of het water toen goed was.
-- Oranje: sterfte op 2 dagen of 3 dieren binnen 30 dagen. Rood: sterfte op 3 dagen binnen 30 dagen, of 3 dieren binnen een week.
+- Bij een dood dier zie je of het water toen goed was.
+- Oranje: dode dieren op 2 dagen, of 3 dood binnen 30 dagen. Rood: dode dieren op 3 dagen binnen 30 dagen, of 3 dood binnen een week.
 
 **Eenmalig nodig:** draai `supabase/visbestand.sql` in de **SQL Editor** van Supabase. Het logboek begint op dat moment, met de lijst van dan als beginstand.

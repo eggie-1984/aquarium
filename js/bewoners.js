@@ -44,7 +44,7 @@
   }
 
   // ---------- Redenen en sterfte ----------
-  const REDEN = { aankoop: "Gekocht", geboren: "Geboren", sterfte: "Gestorven", weggegeven: "Weggegeven", aangepast: "Aangepast", verwijderd: "Uit de lijst gehaald", start: "Beginstand" };
+  const REDEN = { aankoop: "Gekocht", geboren: "Geboren", sterfte: "Dood", weggegeven: "Weggegeven", aangepast: "Aangepast", verwijderd: "Uit de lijst gehaald", start: "Beginstand" };
   const redenen = verschil => verschil > 0 ? ["aankoop", "geboren", "aangepast"] : ["sterfte", "weggegeven", "aangepast"];
   const opties = (verschil, nu) => redenen(verschil).map(k => `<option value="${k}"${k === nu ? " selected" : ""}>${k === "aangepast" ? "Lijst klopte niet" : REDEN[k]}</option>`).join("");
   const wijzigRpc = (sb, id, naam, soort, verschil, datum, notitie) => sb.rpc("aq_vis_wijzig", { p_id: id, p_naam: naam, p_soort: soort, p_verschil: verschil, p_datum: datum || null, p_notitie: notitie || null });
@@ -66,7 +66,7 @@
     const keuze = plus ? rijen : rijen.filter(r => r.aantal > 0);
     return new Promise(klaar => {
       const stop = v => { o.close(); klaar(v); };
-      o.box.innerHTML = `<form><h2>${plus ? "Erbij gekomen" : "Gestorven of weg"}</h2>
+      o.box.innerHTML = `<form><h2>${plus ? "Erbij gekomen" : "Dood of weg"}</h2>
         <label for="aqb-s" style="margin-top:12px">Soort</label><select id="aqb-s">${keuze.map(r => `<option value="${r.id}"${String(r.id) === String(id) ? " selected" : ""}>${esc(r.naam)} (nu ${r.aantal})</option>`).join("")}${plus ? '<option value="">Nieuwe soort…</option>' : ""}</select>
         <div data-nieuw hidden><label for="aqb-n" style="margin-top:10px">Naam van de nieuwe soort</label><input id="aqb-n" maxlength="40" autocomplete="off" placeholder="bijv. Neontetra"></div>
         <div class="grid" style="margin-top:10px"><div><label for="aqb-r">Wat is er gebeurd?</label><select id="aqb-r">${opties(teken, plus ? "aankoop" : "sterfte")}</select></div>
@@ -202,7 +202,7 @@
           box.querySelector("[data-let]").innerHTML = `<div class="aqb-let">${minder.length ? `<div style="margin-bottom:8px">Kijk nog even goed, ze kunnen zich goed verstoppen.</div>` : ""}${
             anders.map(r => { const n = Math.abs(r.v); return `<label for="aqb-w${r.i}" style="font-size:16px;margin-top:8px">${esc(r.naam)}: ${n} ${r.v < 0 ? "minder" : "meer"}. Wat is er gebeurd?</label>
               <select id="aqb-w${r.i}" data-waarom="${r.i}"><option value="">Kies…</option>${(r.v < 0
-                ? [["sterfte", `${n} gestorven`], ["weggegeven", `${n} weggegeven`], ["gemist", "Niet gezien, misschien verstopt"]]
+                ? [["sterfte", `${n} dood`], ["weggegeven", `${n} weggegeven`], ["gemist", "Niet gezien, misschien verstopt"]]
                 : [["geboren", `${n} geboren`], ["aankoop", `${n} gekocht`], ["gemist", "Weet ik niet, misschien verkeerd geteld"]]).map(([k, x]) => `<option value="${k}">${x}</option>`).join("")}</select>`; }).join("")}
             <p class="late" data-telfout role="alert" style="margin:8px 0 0"></p>
             <div class="hint" style="font-weight:400;font-size:14px">Tik daarna nog een keer op <b>Klaar met tellen</b>.</div></div>`;
@@ -217,7 +217,7 @@
         for (const i of verwerkt) resultaat[i].reden = redenVan[i];
         const telfout = m => { t.disabled = false; t.textContent = "Klaar met tellen"; box.querySelector("[data-let]").insertAdjacentHTML("beforeend", `<div class="aqb-let">${esc(m)}</div>`); };
         t.disabled = true; t.textContent = "Bezig…";
-        // Gestorven, gekocht enz.: meteen de lijst bijwerken. "Niet gezien" verandert de lijst niet.
+        // Dood, gekocht enz.: meteen de lijst bijwerken. "Niet gezien" verandert de lijst niet.
         for (const r of anders) {
           if (r.reden === "gemist" || verwerkt.has(r.i)) continue;
           const { error } = await wijzigRpc(sb, rijen[r.i].id, null, r.reden, r.v, null, "Bij het tellen");
