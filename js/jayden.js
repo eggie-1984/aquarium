@@ -22,7 +22,35 @@ async function load() {
   AQ.setDefs(S.settings);
   S.tasks = ta.data; S.comps = co.data || []; S.meas = (me.data || []).map(AQ.flat);
   try { S.bew = await AQB.laad(sb); } catch (e) { S.bew = null; }   // null = tabel bestaat nog niet
+  S.bord = await bordOpen(td);
   loaded = true; render();
+}
+
+// ---- Planbord: is alles van vandaag klaar en hangt de magneet daar nog op "nog doen"? Dan sturen we hem naar het bord.
+// Alleen lezen: de magneet verschuift hij zelf op het planbord. Welke magneet dit is, staat in Planbord beheer ("zelf:alles").
+const BORD_URL = "../planbord/?aquarium";
+async function bordOpen(td) {
+  try {
+    const nu = S.tasks.map(t => AQ.status(t, S.comps)).filter(s => s.on);
+    if (!nu.length || !nu.every(s => s.done)) return null;
+    const { data: items } = await sb.from("pb_items").select("id,day,days,from_day,until_day,skip").eq("aq_task", "zelf:alles").eq("tick", true);
+    const dow = new Date(td + "T12:00").getDay();
+    const hier = (items || []).filter(i => !(i.skip || []).includes(td) && (i.days ? i.days.includes(dow) && i.from_day <= td && (!i.until_day || td <= i.until_day) : i.day === td));
+    if (!hier.length) return null;
+    const [d, st] = await Promise.all([sb.from("pb_done").select("item_id").eq("day", td).in("item_id", hier.map(i => i.id)), sb.from("pb_settings").select("kid_name,texts").eq("id", 1).single()]);
+    if (d.error || hier.every(i => d.data.some(x => x.item_id === i.id))) return null;
+    const s = st.data || {};
+    return { tekst: ((s.texts || {}).aquarium || "Alles in het aquarium is klaar! Schuif nu je magneet naar klaar.").replaceAll("{naam}", s.kid_name || myName()) };
+  } catch (e) { return null; }       // planbord niet bereikbaar: de aquarium-app werkt gewoon door
+}
+const bordKnop = () => `<a class="btn" href="${BORD_URL}" style="font-size:20px;min-height:60px;width:100%;box-sizing:border-box">Naar mijn planbord</a>`;
+function naarBord() {
+  const ov = document.createElement("div");
+  ov.className = "modal on"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "Naar mijn planbord");
+  ov.innerHTML = `<div class="card" style="text-align:center"><h2 style="margin:0 0 6px">Alles klaar!</h2><p style="font-size:18px;margin:0 0 16px">${AQ.esc(S.bord.tekst)}</p>${bordKnop()}<button class="btn ghost" type="button" data-later style="margin-top:12px;min-height:44px">Straks</button></div>`;
+  const sluit = () => { ov.remove(); document.removeEventListener("keydown", esc); }, esc = e => { if (e.key === "Escape") sluit(); };
+  ov.addEventListener("click", e => { if (e.target.closest("[data-later]")) sluit(); });
+  document.addEventListener("keydown", esc); document.body.appendChild(ov); ov.querySelector("a").focus();
 }
 
 function taskCard(t, maint) {
@@ -45,6 +73,7 @@ function render() {
   $("#prog").textContent = !now.length ? "Vandaag niets te doen" : done >= now.length ? "Alles klaar voor vandaag!" : `Vandaag ${done} van ${now.length} klaar`;
   const feed = S.tasks.find(t => t.anim === "vis" && t.kind === "dagelijks");
   let h = feed && !(feed.days || []).includes(dow) ? `<div class="card fast"><h3>Vastendag</h3><p style="margin:4px 0 0">Vandaag krijgen de vissen geen eten. Dat is gezond voor hun buikjes en houdt het water schoon.</p></div>` : "";
+  if (S.bord) h = `<div class="card"><p style="margin:0 0 12px;font-weight:700">${AQ.esc(S.bord.tekst)}</p>${bordKnop()}</div>` + h;
   h += now.map(t => taskCard(t)).join("") || `<div class="card empty">Niks te doen vandaag. Geniet van je aquarium, ${AQ.esc(kid)}!</div>`;
   $("#today").innerHTML = h;
   // Binnenkort: onderhoud van de komende 7 dagen; is er niets, dan in elk geval de eerstvolgende
@@ -173,6 +202,7 @@ document.addEventListener("click", async e => {
   const { error } = await sb.rpc("aq_complete", { p_task: t.id });
   if (error) { toast("Opslaan lukte niet. Heb je internet?"); b.classList.remove("busy"); return; }
   await load(); await anim;
+  if (S.bord && !nietGoed.length) naarBord();             // alles klaar: door naar het planbord
   if (nietGoed.length) toonWater();                       // meteen het stappenplan laten zien
 });
 // Naar het tabblad Water en naar het stappenplan scrollen
